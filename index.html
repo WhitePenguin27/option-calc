@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-700.css">
-<link rel="stylesheet" href="style.css?v=86bc8771">
+<link rel="stylesheet" href="style.css?v=5f294cc1">
 </head>
 <body>
 <aside class="promo" aria-label="홍보">
@@ -21,6 +21,7 @@
   <div class="topnav-in">
     <a class="tab" href="./" aria-current="page">옵션 계산기</a>
     <a class="tab" href="records.html">뽑기 기록</a>
+    <a class="tab" href="simulation.html">시뮬레이션</a>
   </div>
 </nav>
 <main class="wrap">
@@ -121,7 +122,7 @@
   <footer class="foot">비공식 팬 계산기입니다. 확률표는 게임 안 표시 기준이며 게임 업데이트로 달라질 수 있습니다.</footer>
 </main>
 
-<script src="options.js?v=3c694c53"></script>
+<script src="options.js?v=66d19959"></script>
 <script>
 /* ───────── 계산 ───────── */
 function calc(name, value, rerollCost) {
@@ -188,13 +189,6 @@ function fixValue(name, v) {
 }
 
 /* ───────── 표시 형식 ───────── */
-function money(man) {              // 만원 단위
-  man = Math.round(man);
-  if (man >= 10000) { const e = Math.floor(man / 10000), r = Math.round((man % 10000) / 100) * 100;
-    return e + "억" + (r ? " " + r.toLocaleString("ko-KR") + "만" : "") + "원"; }
-  return man.toLocaleString("ko-KR") + "만원";
-}
-
 /* ═════════ 화면 ═════════ */
 /* ═════════ 화면 ═════════ */
 if (typeof document !== "undefined") (function () {
@@ -223,7 +217,6 @@ if (typeof document !== "undefined") (function () {
     });
   }
   optionSelect($("opt"), true);
-  const rangeText = o => (o.neg ? "−" : "") + o.lo + " ~ " + (o.neg ? "−" : "") + o.hi + "%";
   $("opt").addEventListener("change", () => {
     const o = OPTIONS[$("opt").value];
     $("hint").textContent = o ? `${o.job} 옵션입니다. 수치 범위 ${rangeText(o)}, 나올 확률 ${o.prob}%.` : "옵션을 고르면 수치 범위와 나올 확률이 보입니다.";

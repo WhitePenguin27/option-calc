@@ -1,4 +1,4 @@
-/* 계산기(index.html)와 뽑기 기록(records.html)이 함께 쓰는 옵션 데이터, 확률 모델, 표시 함수 */
+/* 계산기(index.html), 뽑기 기록(records.html), 시뮬레이션(simulation.html)이 함께 쓰는 옵션 데이터, 확률 모델, 표시 함수 */
 /* ───────── 데이터: [직업, 옵션, 나올 확률(%), 최대치(%), 감소형?]  최소치는 모두 0.1 ───────── */
 const RAW = [
  ["광부","곡괭이질 시간 감소",1.1628,4],["광부","정타 +3 확률",1.1628,20],["광부","노다지 확률 증가",1.1628,30],
@@ -71,6 +71,14 @@ function pValueAtLeast(name, value) {
 /* ───────── 표시 형식 ───────── */
 const num = v => (+v.toFixed(2)).toString();
 const pct = (p, d) => (p * 100).toFixed(d == null ? (p < 0.001 ? 3 : p < 0.01 ? 2 : 1) : d) + "%";
+// 옵션의 수치 범위 글자: "0.1 ~ 8%", 감소형은 "−0.1 ~ −7%"
+const rangeText = o => (o.neg ? "−" : "") + o.lo + " ~ " + (o.neg ? "−" : "") + o.hi + "%";
+function money(man) {              // 만원 단위
+  man = Math.round(man);
+  if (man >= 10000) { const e = Math.floor(man / 10000), r = Math.round((man % 10000) / 100) * 100;
+    return e + "억" + (r ? " " + r.toLocaleString("ko-KR") + "만" : "") + "원"; }
+  return man.toLocaleString("ko-KR") + "만원";
+}
 // "1억 6,600만원", "831회", "3.5%" → 숫자는 <b>, 단위는 <small> 로 나눠 넣는다.
 function numUnit(el, text) {
   String(text).split(/([\d.,]+)/).forEach((part, i) => {
