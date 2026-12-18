@@ -1,4 +1,4 @@
-/* 계산기(index.html)와 전체 뽑기 기록(records.html)이 함께 쓰는 옵션 데이터 */
+/* 계산기(index.html)와 뽑기 기록(records.html)이 함께 쓰는 옵션 데이터, 확률 모델, 표시 함수 */
 /* ───────── 데이터: [직업, 옵션, 나올 확률(%), 최대치(%), 감소형?]  최소치는 모두 0.1 ───────── */
 const RAW = [
  ["광부","곡괭이질 시간 감소",1.1628,4],["광부","정타 +3 확률",1.1628,20],["광부","노다지 확률 증가",1.1628,30],
@@ -37,3 +37,37 @@ function quality(name, value) {
 }
 // 상위 절반(최대치의 절반 초과)에서 나온 수치인지
 const isHigh = (name, v) => Math.abs(v) > OPTIONS[name].hi / 2 + 1e-9;
+
+// ── 수치가 뽑히는 방식 (통계 자료로 추정한 모델) ──
+// 게임에는 "나올 확률"과 "최소 ~ 최대"만 표시되지만, 뽑기 기록을 보면
+//   · 수치는 0.1 단위로 나오고
+//   · 하위 절반(최소 ~ 최대의 절반)에서 약 90%, 상위 절반(최대의 절반 초과 ~ 최대)에서 약 10%가 나오며
+//   · 각 절반 안에서는 수치가 고르게 나온다.
+// 상위 절반이 나올 비율(P_HIGH)은 통계 자료에서 계산하므로 기록이 늘면 자동으로 바뀐다.
+let QS = [], MODEL = null, P_HIGH = 0.10, STAT_N = 0, STAT_HIGH = 0;
+function buildModel(qs) {                          // 그래프용: 품질 1% 단위 실제 기록(raw)과 모델 예상(d)
+  const n = qs.length, raw = Array(100).fill(0);
+  qs.forEach(q => raw[Math.min(Math.max(Math.floor(q * 100 + 1e-6), 0), 99)]++);
+  const d = raw.map((_, i) => (i < 50 ? 1 - P_HIGH : P_HIGH) / 50);
+  const tail = Array(101).fill(0);
+  for (let i = 99; i >= 0; i--) tail[i] = tail[i + 1] + d[i];
+  return {n, raw, d, tail, cut: 50};
+}
+function setStats(records) {
+  const rs = (records || []).filter(r => OPTIONS[r.o] && typeof r.v === "number" && typeof r.q === "number");
+  STAT_N = rs.length; STAT_HIGH = rs.filter(r => isHigh(r.o, r.v)).length;
+  if (STAT_N) P_HIGH = Math.min(Math.max(STAT_HIGH, 0.5) / STAT_N, 0.99);
+  QS = rs.map(r => r.q);
+  MODEL = QS.length ? buildModel(QS) : null;
+}
+// 이 수치 이상이 나올 확률
+function pValueAtLeast(name, value) {
+  const o = OPTIONS[name], half = Math.round(o.hi * 5), all = half * 2;      // 절반마다 0.1 단위 수치 개수
+  const k = Math.min(Math.max(Math.round(Math.abs(value) * 10), 1), all);     // 0.1 → 1, 최대치 → all
+  if (k <= half) return {p: P_HIGH + (1 - P_HIGH) * (half - k + 1) / half, high: false, exact: (1 - P_HIGH) / half};
+  return {p: P_HIGH * (all - k + 1) / half, high: true, exact: P_HIGH / half};
+}
+
+/* ───────── 표시 형식 ───────── */
+const num = v => (+v.toFixed(2)).toString();
+const pct = (p, d) => (p * 100).toFixed(d == null ? (p < 0.001 ? 3 : p < 0.01 ? 2 : 1) : d) + "%";

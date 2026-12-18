@@ -13,6 +13,12 @@
   <strong>감정보석, 연성석 구매합니다.</strong>
   <span>지옥행 816-5356 연락 또는 메시지 부탁드립니다.</span>
 </aside>
+<nav class="topnav" aria-label="페이지 이동">
+  <div class="topnav-in">
+    <a class="tab" href="./" aria-current="page">옵션 계산기</a>
+    <a class="tab" href="records.html">뽑기 기록</a>
+  </div>
+</nav>
 <div class="wrap">
   <header>
     <h1>옷 연성 옵션 <span>계산기</span></h1>
@@ -57,12 +63,9 @@
     <h2>통계 자료</h2>
     <p class="sub" id="statsSub">통계 자료를 불러오는 중…</p>
     <div class="stats" id="statsTiles"></div>
-    <h3 class="h3">품질 1% 단위 나올 확률 <span class="range">막대 = 실제 기록, 선 = 추정한 실제 확률</span></h3>
-    <div id="chart"></div>
-    <p class="readout" id="readout">그래프 위에 마우스를 올리거나 터치하면 그 품질의 확률을 볼 수 있습니다.</p>
     <h3 class="h3">10% 구간별 실제 기록</h3>
     <div class="hist" id="hist"></div>
-    <a class="morelink" id="recLink" href="records.html">전체 뽑기 기록 보기 →</a>
+    <p class="sub more">1% 단위 그래프와 전체 기록은 위쪽 <a href="records.html">뽑기 기록</a>에서 볼 수 있습니다.</p>
   </section>
 
   <details id="method">
@@ -114,35 +117,6 @@
 <script src="options.js"></script>
 <script>
 /* ───────── 계산 ───────── */
-// ── 수치가 뽑히는 방식 (통계 자료로 추정한 모델) ──
-// 게임에는 "나올 확률"과 "최소 ~ 최대"만 표시되지만, 뽑기 기록을 보면
-//   · 수치는 0.1 단위로 나오고
-//   · 하위 절반(최소 ~ 최대의 절반)에서 약 90%, 상위 절반(최대의 절반 초과 ~ 최대)에서 약 10%가 나오며
-//   · 각 절반 안에서는 수치가 고르게 나온다.
-// 상위 절반이 나올 비율(P_HIGH)은 통계 자료에서 계산하므로 기록이 늘면 자동으로 바뀐다.
-let QS = [], MODEL = null, P_HIGH = 0.10, STAT_N = 0, STAT_HIGH = 0;
-function buildModel(qs) {                          // 그래프용: 품질 1% 단위 실제 기록(raw)과 모델 예상(d)
-  const n = qs.length, raw = Array(100).fill(0);
-  qs.forEach(q => raw[Math.min(Math.max(Math.floor(q * 100 + 1e-6), 0), 99)]++);
-  const d = raw.map((_, i) => (i < 50 ? 1 - P_HIGH : P_HIGH) / 50);
-  const tail = Array(101).fill(0);
-  for (let i = 99; i >= 0; i--) tail[i] = tail[i + 1] + d[i];
-  return {n, raw, d, tail, cut: 50};
-}
-function setStats(records) {
-  const rs = (records || []).filter(r => OPTIONS[r.o] && typeof r.v === "number" && typeof r.q === "number");
-  STAT_N = rs.length; STAT_HIGH = rs.filter(r => isHigh(r.o, r.v)).length;
-  if (STAT_N) P_HIGH = Math.min(Math.max(STAT_HIGH, 0.5) / STAT_N, 0.99);
-  QS = rs.map(r => r.q);
-  MODEL = QS.length ? buildModel(QS) : null;
-}
-// 이 수치 이상이 나올 확률
-function pValueAtLeast(name, value) {
-  const o = OPTIONS[name], half = Math.round(o.hi * 5), all = half * 2;      // 절반마다 0.1 단위 수치 개수
-  const k = Math.min(Math.max(Math.round(Math.abs(value) * 10), 1), all);     // 0.1 → 1, 최대치 → all
-  if (k <= half) return {p: P_HIGH + (1 - P_HIGH) * (half - k + 1) / half, high: false, exact: (1 - P_HIGH) / half};
-  return {p: P_HIGH * (all - k + 1) / half, high: true, exact: P_HIGH / half};
-}
 function calc(name, value, rerollCost) {
   const o = OPTIONS[name], q = quality(name, value);
   if (q == null) return null;
@@ -207,8 +181,6 @@ function fixValue(name, v) {
 }
 
 /* ───────── 표시 형식 ───────── */
-const num = v => (+v.toFixed(2)).toString();
-const pct = (p, d) => (p * 100).toFixed(d == null ? (p < 0.001 ? 3 : p < 0.01 ? 2 : 1) : d) + "%";
 function money(man) {              // 만원 단위
   man = Math.round(man);
   if (man >= 10000) { const e = Math.floor(man / 10000), r = Math.round((man % 10000) / 100) * 100;
@@ -367,40 +339,6 @@ if (typeof document !== "undefined") (function () {
   })();
 
   /* ── 통계 자료 ── */
-  function drawChart() {
-    const M = MODEL, box = $("chart"); box.innerHTML = "";
-    if (!M) return;
-    const NS = "http://www.w3.org/2000/svg", W = 960, H = 300, L = 44, R = 12, T = 12, B = 30, pw = W - L - R, ph = H - T - B;
-    const mk = (tag, at) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); return e; };
-    const svg = mk("svg", {viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "품질 1% 단위 나올 확률 그래프"});
-    const dmax = Math.max(...M.d), ymax = Math.min(Math.max(...M.raw) / M.n, dmax * 3) * 1.05 || 0.05;
-    const X = i => L + pw * i / 100, Y = v => T + ph * (1 - Math.min(v, ymax) / ymax);
-    const stepY = ymax > 0.045 ? 0.02 : 0.01;
-    for (let v = 0; v <= ymax; v += stepY) {
-      svg.appendChild(mk("line", {x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: "#262d2e", "stroke-width": 1}));
-      const t = mk("text", {x: L - 6, y: Y(v) + 4, "text-anchor": "end"}); t.textContent = (v * 100).toFixed(0) + "%"; svg.appendChild(t);
-    }
-    for (let i = 0; i <= 100; i += 10) { const t = mk("text", {x: X(i), y: H - 10, "text-anchor": "middle"}); t.textContent = i + "%"; svg.appendChild(t); }
-    M.raw.forEach((c, i) => { if (c) svg.appendChild(mk("rect", {x: X(i) + 1, y: Y(c / M.n), width: pw / 100 - 2, height: T + ph - Y(c / M.n), fill: "#3a4a45", rx: 1})); });
-    if (M.cut != null) {
-      svg.appendChild(mk("line", {x1: X(M.cut), x2: X(M.cut), y1: T, y2: T + ph, stroke: "#e0a24a", "stroke-width": 1, "stroke-dasharray": "4 4"}));
-      const t = mk("text", {x: X(M.cut) + 6, y: T + 12}); t.textContent = "최대치의 절반"; svg.appendChild(t);
-    }
-    const segs = M.cut == null ? [[0, 100]] : [[0, M.cut], [M.cut, 100]];
-    segs.forEach(([a, b]) => { let pts = ""; for (let i = a; i < b; i++) pts += `${X(i + 0.5)},${Y(M.d[i])} `;
-      svg.appendChild(mk("polyline", {points: pts, fill: "none", stroke: "#6fd3a5", "stroke-width": 2.5, "stroke-linejoin": "round", "stroke-linecap": "round"})); });
-    const cur = mk("line", {y1: T, y2: T + ph, stroke: "#e9eeec", "stroke-width": 1, visibility: "hidden"}); svg.appendChild(cur);
-    const dot = mk("circle", {r: 4, fill: "#6fd3a5", stroke: "#0d1011", "stroke-width": 2, visibility: "hidden"}); svg.appendChild(dot);
-    const show = e => {
-      const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W;
-      const i = Math.min(Math.max(Math.floor((x - L) / pw * 100), 0), 99);
-      cur.setAttribute("x1", X(i + 0.5)); cur.setAttribute("x2", X(i + 0.5)); cur.setAttribute("visibility", "visible");
-      dot.setAttribute("cx", X(i + 0.5)); dot.setAttribute("cy", Y(M.d[i])); dot.setAttribute("visibility", "visible");
-      $("readout").textContent = `품질 ${i}~${i + 1}% · 추정 확률 ${pct(M.d[i], 2)} (기록 ${M.raw[i]}회) · 품질 ${i}% 이상 나올 확률 약 ${pct(M.tail[i], 1)}`;
-    };
-    svg.addEventListener("pointermove", show); svg.addEventListener("pointerdown", show);
-    box.appendChild(svg);
-  }
   function renderStats(d) {
     const recs = d.records || [], n = recs.length, qs = recs.map(r => r.q).sort((a, b) => a - b);
     $("statsSub").textContent = `뽑기 기록 ${n}회 기준 · 마지막 갱신 ${d.updated || "-"} · 품질은 옵션 종류와 상관없이 한데 모아 봅니다.`;
@@ -411,7 +349,6 @@ if (typeof document !== "undefined") (function () {
     tiles.append(statBox("기록 수", n + "회"), statBox("평균 품질", pct(avg, 1)), statBox("중앙값", pct(med, 1)),
       statBox("하위 절반에서 나온 비율", pct(1 - ph, 1), false, `${n - STAT_HIGH}회 · 최소 ~ 최대의 절반`),
       statBox("상위 절반에서 나온 비율", pct(ph, 1), false, `${STAT_HIGH}회 · 오차 범위 ${pct(ci[0], 0)} ~ ${pct(ci[1], 0)}`));
-    drawChart();
     const hist = $("hist"); hist.innerHTML = "";
     const head = document.createElement("div"); head.className = "hrow hhead";
     ["품질 구간", "실제로 나온 비율", "실제 (횟수) · 모델 예상"].forEach((t, i) => { const c = document.createElement("div"); c.textContent = t; if (i === 2) c.className = "hv"; head.appendChild(c); });
@@ -426,7 +363,6 @@ if (typeof document !== "undefined") (function () {
       v.textContent = `${pct(c / n, 1)} (${c}회) · ${pct((i < 5 ? 1 - P_HIGH : P_HIGH) / 5, 1)}`;
       row.append(a, b, v); hist.appendChild(row);
     });
-    $("recLink").textContent = `전체 뽑기 기록 보기 (${n}회) →`;
   }
   fetch("stats.json?t=" + Date.now()).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => {
     if (!d.records || !d.records.length) throw 0;
