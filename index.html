@@ -75,6 +75,18 @@ button.ghost{padding:5px 10px;font-size:12.5px;color:var(--dim)}
 .stat span{font-size:12px;color:var(--dim)}
 .stat.est span::after{content:" *";color:var(--warn)}
 .warnmsg{color:var(--warn);font-size:13px;margin-top:8px}
+.notice{border:1px solid #4a3f24;background:#1f1b12;color:#e8d5a8;border-radius:var(--radius);padding:10px 14px;font-size:13.5px;margin:0 0 14px}
+.stat small{display:block;font-size:11.5px;color:var(--dim)}
+#stats{margin-top:26px}
+#stats .sub{color:var(--dim);font-size:13px;margin:-6px 0 12px}
+.hist{display:grid;gap:5px;margin:14px 0 6px}
+.hrow{display:grid;grid-template-columns:78px 1fr 172px;gap:10px;align-items:center;font-size:13px;font-variant-numeric:tabular-nums}
+.hrow .hb{height:16px;background:#232a2b;border-radius:4px;overflow:hidden}
+.hrow .hb i{display:block;height:100%;background:var(--accent);border-radius:4px}
+.hrow .hv{color:var(--dim);text-align:right;white-space:nowrap}
+@media (max-width:520px){.hrow{grid-template-columns:70px 1fr}.hrow .hv{grid-column:1/-1;text-align:left;margin:-2px 0 4px}.hhead div:last-child{display:none}}
+.hhead{color:var(--dim);font-size:12px}
+#stats details{margin-top:12px;background:var(--panel2)}
 .empty{border:1px dashed var(--line);border-radius:var(--radius);padding:30px;text-align:center;color:var(--dim)}
 details{margin-top:26px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:4px 16px}
 summary{cursor:pointer;padding:10px 0;font-weight:700}
@@ -121,6 +133,8 @@ footer{margin-top:26px;color:var(--dim);font-size:12.5px}
   </section>
   <div id="status" role="status" aria-live="polite"></div>
 
+  <p class="notice">품질별 나올 확률은 통계자료에 의존하고 있어 틀릴 수 있으며 감정보석과 연성석 구매에 따라 통계자료가 더 정확해집니다.</p>
+
   <div class="bar">
     <h2>계산 결과 <span id="count" class="range"></span></h2>
     <div class="cost"><label for="cost" style="margin:0">리롤 1회</label><input id="cost" type="number" min="0" step="1" value="20">만원</div>
@@ -131,12 +145,23 @@ footer{margin-top:26px;color:var(--dim);font-size:12.5px}
   </div>
   <div id="list"></div>
 
+  <section class="card" id="stats">
+    <h2>통계 자료</h2>
+    <p class="sub" id="statsSub">통계 자료를 불러오는 중…</p>
+    <div class="stats" id="statsTiles"></div>
+    <div class="hist" id="hist"></div>
+    <details>
+      <summary id="recSummary">전체 뽑기 기록 보기</summary>
+      <div class="tablewrap"><table id="recTable"></table></div>
+    </details>
+  </section>
+
   <details>
     <summary>계산 방식</summary>
     <ul>
       <li><b>품질</b> = (수치 − 최소) ÷ (최대 − 최소). 최소치면 0%, 최대치면 100%입니다. 감소형 옵션(−0.1 ~ −7% 등)은 크기로 계산합니다.</li>
       <li><b>옵션 확률</b>은 게임 안 확률 정보에 표시된 값입니다. 한 번 뽑을 때 그 옵션이 나올 확률입니다.</li>
-      <li><b>이 품질 이상 확률</b>은 게임에 공개된 값이 아닙니다. 개인 뽑기 기록 130회에서 품질의 약 91.5%가 50% 미만, 나머지가 50% 이상에 고르게 나온 것을 바탕으로 한 <b>추정치</b>입니다(* 표시). 표본이 적어 고품질 구간일수록 오차가 큽니다.</li>
+      <li><b>이 품질 이상 확률</b>은 게임에 공개된 값이 아닙니다. 위 <b>통계 자료</b>의 뽑기 기록 가운데 그 품질 이상이 나온 횟수의 비율로 구한 <b>추정치</b>입니다(* 표시). 옵션 종류와 상관없이 품질 분포가 같다고 가정하며, 표본이 적어 고품질 구간일수록 오차가 큽니다. 기록이 늘어나면 값이 달라집니다.</li>
       <li><b>1회당 확률</b> = 옵션 확률 × 이 품질 이상 확률. <b>평균 뽑기 수</b> = 1 ÷ 1회당 확률. <b>기대 비용</b> = 평균 뽑기 수 × 리롤 1회 비용.</li>
     </ul>
     <p>옵션 전체 확률표</p>
@@ -182,17 +207,25 @@ function quality(name, value) {
   if (!o || value == null || isNaN(value)) return null;
   return (Math.abs(value) - o.lo) / (o.hi - o.lo);
 }
-// 개인 기록 130회 기준 추정: 약 91.5%가 품질 50% 미만, 8.5%가 50% 이상에 고르게 분포
+// 통계 자료(stats.json)의 뽑기 기록 품질 목록. 불러오면 setStats 로 채웁니다.
+let QS = [];
+function setStats(records) { QS = (records || []).map(r => r.q).filter(q => typeof q === "number"); }
+// 이 품질 이상이 나올 확률: 기록 중 그 품질 이상이었던 횟수의 비율. 한 번도 없으면 0.5회로 계산.
 function pQualityAtLeast(q) {
   q = Math.min(Math.max(q, 0), 1);
+  if (QS.length) {
+    const count = QS.filter(x => x >= q - 1e-6).length;
+    return {p: Math.max(count, 0.5) / QS.length, count, n: QS.length};
+  }
+  // 통계 자료를 못 불러왔을 때의 대략적인 값
   const p = q < 0.5 ? 0.085 + 0.915 * (0.5 - q) / 0.5 : 0.085 * (1 - q) / 0.5;
-  return Math.max(p, 0.004);
+  return {p: Math.max(p, 0.004), count: null, n: 0};
 }
 function calc(name, value, rerollCost) {
   const o = OPTIONS[name], q = quality(name, value);
   if (q == null) return null;
-  const pq = pQualityAtLeast(q), per = o.prob / 100 * pq;
-  return {q, pOpt: o.prob / 100, pq, per, pulls: 1 / per, cost: rerollCost / per, inRange: q >= -1e-9 && q <= 1 + 1e-9};
+  const est = pQualityAtLeast(q), pq = est.p, per = o.prob / 100 * pq;
+  return {q, pOpt: o.prob / 100, pq, pqCount: est.count, pqN: est.n, per, pulls: 1 / per, cost: rerollCost / per, inRange: q >= -1e-9 && q <= 1 + 1e-9};
 }
 
 /* ───────── 글자 인식 결과 해석 ───────── */
@@ -302,11 +335,13 @@ if (typeof document !== "undefined") (function () {
   $("add").addEventListener("click", addManual);
   $("val").addEventListener("keydown", e => { if (e.key === "Enter") addManual(); });
 
-  function statBox(label, value, est) {
+  function statBox(label, value, est, sub) {
     const d = document.createElement("div"); d.className = "stat" + (est ? " est" : "");
     const b = document.createElement("b"); b.textContent = value;
     const s = document.createElement("span"); s.textContent = label;
-    d.append(b, s); return d;
+    d.append(b, s);
+    if (sub) { const m = document.createElement("small"); m.textContent = sub; d.appendChild(m); }
+    return d;
   }
   function sorted() {
     const cost = +$("cost").value || 0, mode = $("sort").value, arr = items.slice();
@@ -369,7 +404,7 @@ if (typeof document !== "undefined") (function () {
     const stats = document.createElement("div"); stats.className = "stats";
     stats.append(
       statBox("옵션 확률", pct(r.pOpt, 2)),
-      statBox("이 품질 이상 확률", pct(r.pq), true),
+      statBox("이 품질 이상 확률", pct(r.pq), true, r.pqN ? `기록 ${r.pqN}회 중 ${r.pqCount}회` : "통계 자료 없음"),
       statBox("1회당 확률", pct(r.per), true),
       statBox("평균 뽑기 수", Math.round(r.pulls).toLocaleString("ko-KR") + "회", true),
       statBox("기대 비용", money(r.cost), true));
@@ -390,6 +425,40 @@ if (typeof document !== "undefined") (function () {
     RAW.forEach(r => { const o = OPTIONS[r[1]], tr = t.insertRow();
       [o.job, o.name, o.prob + "%", rangeText(o)].forEach((v, i) => { const td = tr.insertCell(); td.textContent = v; if (i === 2) td.className = "n"; }); });
   })();
+
+  /* ── 통계 자료 ── */
+  function renderStats(d) {
+    const recs = d.records || [], n = recs.length, qs = recs.map(r => r.q).sort((a, b) => a - b);
+    $("statsSub").textContent = `뽑기 기록 ${n}회 기준 · 마지막 갱신 ${d.updated || "-"} · 품질은 옵션 종류와 상관없이 한데 모아 계산합니다.`;
+    const avg = qs.reduce((a, b) => a + b, 0) / n, med = n % 2 ? qs[(n - 1) / 2] : (qs[n / 2 - 1] + qs[n / 2]) / 2;
+    const ge = t => qs.filter(q => q >= t - 1e-6).length;
+    const tiles = $("statsTiles"); tiles.innerHTML = "";
+    tiles.append(statBox("기록 수", n + "회"), statBox("평균 품질", pct(avg, 1)), statBox("중앙값", pct(med, 1)),
+      statBox("품질 50% 이상", pct(ge(0.5) / n, 1), false, `${ge(0.5)}회`), statBox("품질 90% 이상", pct(ge(0.9) / n, 1), false, `${ge(0.9)}회`));
+    const hist = $("hist"); hist.innerHTML = "";
+    const head = document.createElement("div"); head.className = "hrow hhead";
+    ["품질 구간", "나온 비율", "횟수 · 이 구간 이상"].forEach((t, i) => { const c = document.createElement("div"); c.textContent = t; if (i === 2) c.className = "hv"; head.appendChild(c); });
+    hist.appendChild(head);
+    const bins = Array(10).fill(0); qs.forEach(q => bins[Math.min(Math.max(Math.floor(q * 10 + 1e-6), 0), 9)]++);
+    const mx = Math.max(...bins, 1);
+    bins.forEach((c, i) => {
+      const row = document.createElement("div"); row.className = "hrow";
+      const a = document.createElement("div"); a.textContent = `${i * 10} ~ ${i * 10 + 10}%`;
+      const b = document.createElement("div"); b.className = "hb"; const f = document.createElement("i"); f.style.width = c / mx * 100 + "%"; b.appendChild(f);
+      const v = document.createElement("div"); v.className = "hv";
+      v.textContent = `${pct(c / n, 1)} (${c}회) · ${pct(bins.slice(i).reduce((x, y) => x + y, 0) / n, 1)}`;
+      row.append(a, b, v); hist.appendChild(row);
+    });
+    $("recSummary").textContent = `전체 뽑기 기록 보기 (${n}회)`;
+    const t = $("recTable"); t.innerHTML = "";
+    const hr = t.insertRow(); ["회차", "종류", "직업", "옵션", "수치", "품질"].forEach((h, i) => { const th = document.createElement("th"); th.textContent = h; if (i === 0 || i > 3) th.className = "n"; hr.appendChild(th); });
+    recs.forEach((r, i) => { const o = OPTIONS[r.o], tr = t.insertRow();
+      [i + 1, r.t, o ? o.job : "-", r.o, num(r.v) + "%", pct(r.q, 1)].forEach((v, k) => { const td = tr.insertCell(); td.textContent = v; if (k === 0 || k > 3) td.className = "n"; }); });
+  }
+  fetch("stats.json?t=" + Date.now()).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => {
+    if (!d.records || !d.records.length) throw 0;
+    setStats(d.records); renderStats(d); render();
+  }).catch(() => { $("statsSub").textContent = "통계 자료를 불러오지 못했습니다. 품질별 확률은 대략적인 값으로 계산됩니다."; });
 
   /* ── 스크린샷 인식 (Tesseract.js, 브라우저 안에서 처리) ── */
   let workerP = null;
@@ -451,7 +520,7 @@ if (typeof document !== "undefined") (function () {
 
   render();
 })();
-if (typeof module !== "undefined") module.exports = {OPTIONS, NAMES, quality, pQualityAtLeast, calc, parseLines, matchOption, money, pct};
+if (typeof module !== "undefined") module.exports = {OPTIONS, NAMES, quality, pQualityAtLeast, setStats, calc, parseLines, matchOption, money, pct};
 </script>
 </body>
 </html>
