@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>전체 뽑기 기록 · 옷 연성 옵션 계산기</title>
+<link rel="icon" href="data:,">
+<meta name="description" content="옷 연성 옵션 계산기가 통계 자료로 쓰는 전체 뽑기 기록입니다.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside class="promo" aria-label="홍보">
+  <strong>감정보석, 연성석 구매합니다.</strong>
+  <span>지옥행 816-5356 연락 또는 메시지 부탁드립니다.</span>
+</aside>
+<div class="wrap">
+  <header>
+    <a class="back" href="./">← 계산기로 돌아가기</a>
+    <h1>전체 뽑기 <span>기록</span></h1>
+    <p id="sub">기록을 불러오는 중…</p>
+  </header>
+
+  <div class="filters">
+    <div><label for="sort">정렬</label>
+      <select id="sort">
+        <option value="asc">회차순</option><option value="desc">최신순</option>
+        <option value="qdesc">품질 높은 순</option><option value="qasc">품질 낮은 순</option>
+      </select></div>
+    <div><label for="job">직업</label><select id="job"><option value="">전체</option></select></div>
+    <div><label for="kind">종류</label>
+      <select id="kind"><option value="">전체</option><option>해금</option><option>리롤</option></select></div>
+    <div><label for="tier">구간</label>
+      <select id="tier"><option value="">전체</option><option value="low">하위 절반</option><option value="high">상위 절반</option></select></div>
+    <div class="shown" id="shown" role="status" aria-live="polite"></div>
+  </div>
+  <div class="legend">
+    <span><i></i>하위 절반 (최소 ~ 최대치의 절반)</span>
+    <span><i class="hi"></i>상위 절반 (최대치의 절반 초과)</span>
+    <span>막대 길이 = 품질 (최소치 0% ~ 최대치 100%)</span>
+  </div>
+
+  <div class="card" style="padding:6px 10px">
+    <div class="tablewrap">
+      <table id="rec">
+        <thead><tr>
+          <th class="n">회차</th><th class="c-kind">종류</th><th class="c-job">직업</th><th>옵션</th>
+          <th class="n">수치</th><th class="c-range">범위</th><th>품질</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+  <footer>비공식 팬 계산기입니다. 기록은 직접 뽑은 결과를 모은 것이며, 계산기의 품질별 확률 추정에 쓰입니다.</footer>
+</div>
+
+<script src="options.js"></script>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const num = v => (+v.toFixed(2)).toString();
+  const rangeText = o => (o.neg ? "−" : "") + o.lo + " ~ " + (o.neg ? "−" : "") + o.hi + "%";
+  let recs = [];
+
+  [...new Set(RAW.map(r => r[0]))].forEach(j => $("job").add(new Option(j, j)));
+
+  function cell(tr, text, cls) { const td = tr.insertCell(); td.textContent = text; if (cls) td.className = cls; return td; }
+  function draw() {
+    const job = $("job").value, kind = $("kind").value, tier = $("tier").value, sort = $("sort").value;
+    let rows = recs.filter(r => (!job || r.job === job) && (!kind || r.t === kind) && (!tier || (tier === "high") === r.high));
+    if (sort === "desc") rows.sort((a, b) => b.i - a.i);
+    else if (sort === "qdesc") rows.sort((a, b) => b.q - a.q || a.i - b.i);
+    else if (sort === "qasc") rows.sort((a, b) => a.q - b.q || a.i - b.i);
+    else rows.sort((a, b) => a.i - b.i);
+
+    const body = $("rows"); body.innerHTML = "";
+    rows.forEach(r => {
+      const tr = body.insertRow();
+      cell(tr, r.i, "n"); cell(tr, r.t, "c-kind"); cell(tr, r.job, "c-job"); cell(tr, r.o, "o");
+      cell(tr, (r.neg ? "−" : "") + num(Math.abs(r.v)) + "%", "n"); cell(tr, r.range, "c-range");
+      const td = tr.insertCell(); td.className = "q";
+      const wrap = document.createElement("div"); wrap.className = "qcell" + (r.high ? " hi" : "");
+      const bar = document.createElement("div"); bar.className = "qbar" + (r.high ? " hi" : "");
+      const fill = document.createElement("i"); fill.style.width = Math.min(Math.max(r.q, 0), 1) * 100 + "%"; bar.appendChild(fill);
+      const val = document.createElement("span"); val.textContent = (r.q * 100).toFixed(1) + "%";
+      wrap.append(bar, val); td.appendChild(wrap);
+    });
+    if (!rows.length) { const tr = body.insertRow(), td = tr.insertCell(); td.colSpan = 7; td.textContent = "조건에 맞는 기록이 없습니다."; td.style.color = "var(--dim)"; }
+    $("shown").textContent = rows.length === recs.length ? `${recs.length}회 전체` : `${recs.length}회 중 ${rows.length}회`;
+  }
+  ["sort", "job", "kind", "tier"].forEach(id => $(id).addEventListener("change", draw));
+
+  fetch("stats.json?t=" + Date.now()).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => {
+    recs = (d.records || []).map((r, i) => {
+      const o = OPTIONS[r.o];
+      return {i: i + 1, t: r.t, o: r.o, v: r.v, q: r.q, job: o ? o.job : "-", neg: o ? o.neg : false,
+              range: o ? rangeText(o) : "-", high: o ? isHigh(r.o, r.v) : r.q >= 0.5};
+    });
+    if (!recs.length) throw 0;
+    const hi = recs.filter(r => r.high).length;
+    $("sub").textContent = `뽑기 기록 ${recs.length}회 · 마지막 갱신 ${d.updated || "-"} · 하위 절반 ${recs.length - hi}회, 상위 절반 ${hi}회`;
+    draw();
+  }).catch(() => { $("sub").textContent = "기록을 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요."; });
+})();
+</script>
+</body>
+</html>

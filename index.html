@@ -6,103 +6,7 @@
 <title>옷 연성 옵션 계산기</title>
 <link rel="icon" href="data:,">
 <meta name="description" content="옷 연성 옵션의 품질과 나올 확률을 계산합니다. 스크린샷을 올리거나 옵션과 수치를 직접 입력하세요.">
-<style>
-:root{
-  --bg:#0d1011; --panel:#15191a; --panel2:#1b2021; --line:#2a3132; --text:#e9eeec; --dim:#8d9896;
-  --accent:#4da680; --accent2:#6fd3a5; --warn:#e0a24a; --bad:#e06a5a; --radius:10px;
-}
-*{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--text);
-  font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;
-  font-size:15px;line-height:1.55}
-.wrap{max-width:1040px;margin:0 auto;padding:28px 18px 64px}
-header h1{margin:0 0 6px;font-size:26px;letter-spacing:-.02em}
-header h1 span{color:var(--accent2)}
-header p{margin:0;color:var(--dim)}
-.promo{background:linear-gradient(90deg,#1d3a2e,#16241e);border-bottom:1px solid #2c5442;color:var(--text);text-align:center;padding:11px 16px;font-size:14.5px}
-.promo strong{color:var(--accent2);font-size:15.5px}
-.promo span{display:inline-block;margin-left:10px;color:#cfe3da}
-@media (max-width:640px){.promo span{display:block;margin:2px 0 0}}
-.inputs{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:22px 0 10px}
-@media (max-width:760px){.inputs{grid-template-columns:1fr}}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
-.card h2{margin:0 0 12px;font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px}
-.card h2::before{content:"";width:3px;height:15px;background:var(--accent);border-radius:2px}
-.drop{border:1.5px dashed #3a4445;border-radius:var(--radius);padding:22px 14px;text-align:center;color:var(--dim);
-  cursor:pointer;transition:border-color .15s,background .15s;min-height:132px;display:flex;flex-direction:column;justify-content:center;gap:6px}
-.drop strong{color:var(--text);font-size:15px}
-.drop.over,.drop:hover,.drop:focus-visible{border-color:var(--accent);background:#16201c;outline:none}
-.drop small{font-size:12.5px}
-kbd{background:#232a2b;border:1px solid #384041;border-bottom-width:2px;border-radius:5px;padding:0 6px;font:inherit;font-size:12.5px;color:var(--text)}
-label{display:block;font-size:12.5px;color:var(--dim);margin:0 0 5px}
-select,input[type=number]{width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);
-  border-radius:8px;padding:10px 11px;font:inherit}
-select:focus,input:focus{outline:2px solid var(--accent);outline-offset:1px}
-.row{display:grid;grid-template-columns:1fr 120px;gap:10px;margin-bottom:10px}
-.hint{font-size:12.5px;color:var(--dim);min-height:19px;margin:-2px 0 10px}
-button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:9px 14px}
-button:hover{border-color:#465052}
-button.primary{background:var(--accent);border-color:var(--accent);color:#06140e;font-weight:700;width:100%}
-button.primary:hover{background:var(--accent2)}
-button.ghost{padding:5px 10px;font-size:12.5px;color:var(--dim)}
-#status{min-height:22px;margin:4px 2px 14px;font-size:13px;color:var(--accent2)}
-#status.err{color:var(--warn)}
-.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:8px 0 12px}
-.bar h2{margin:0;font-size:17px;flex:1}
-.bar .cost{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--dim)}
-.bar .cost input{width:74px;padding:6px 8px}
-.bar select{width:auto;padding:6px 8px;font-size:13px}
-#list{display:grid;gap:12px}
-.item{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px;display:grid;
-  grid-template-columns:132px 1fr;gap:14px}
-.item.noimg{grid-template-columns:1fr}
-@media (max-width:640px){.item{grid-template-columns:1fr}.item .thumb{max-width:220px}}
-.thumb{width:100%;border-radius:8px;border:1px solid var(--line);display:block;background:#000}
-.item .top{display:grid;grid-template-columns:1fr 104px auto;gap:8px;align-items:end;margin-bottom:10px}
-@media (max-width:520px){.item .top{grid-template-columns:1fr 90px}.item .top button{grid-column:1/-1}}
-.tag{display:inline-block;font-size:12px;color:var(--accent2);background:#16241e;border:1px solid #24382f;border-radius:999px;padding:1px 9px;margin-right:6px}
-.range{font-size:12.5px;color:var(--dim)}
-.qrow{display:flex;align-items:baseline;gap:10px;margin:10px 0 6px}
-.qrow .q{font-size:30px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--accent2)}
-.qrow .ql{font-size:13px;color:var(--dim)}
-.meter{position:relative;height:10px;border-radius:999px;background:#232a2b;overflow:hidden}
-.meter i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#2f6b54,var(--accent2));border-radius:999px}
-.scale{display:flex;justify-content:space-between;font-size:11.5px;color:var(--dim);margin-top:3px;font-variant-numeric:tabular-nums}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px;margin-top:12px}
-.stat{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
-.stat b{display:block;font-size:16px;font-variant-numeric:tabular-nums}
-.stat span{font-size:12px;color:var(--dim)}
-.stat.est span::after{content:" *";color:var(--warn)}
-.warnmsg{color:var(--warn);font-size:13px;margin-top:8px}
-.notice{border:1px solid #4a3f24;background:#1f1b12;color:#e8d5a8;border-radius:var(--radius);padding:10px 14px;font-size:13.5px;margin:0 0 14px}
-.stat small{display:block;font-size:11.5px;color:var(--dim)}
-#stats{margin-top:26px}
-#stats .sub{color:var(--dim);font-size:13px;margin:-6px 0 12px}
-.h3{font-size:14px;margin:18px 0 6px;font-weight:700}
-#chart svg{display:block;width:100%;height:auto;touch-action:pan-y}
-#chart text{fill:var(--dim);font-size:11px;font-family:inherit}
-.readout{font-size:13px;color:var(--accent2);min-height:20px;margin:6px 0 0;font-variant-numeric:tabular-nums}
-.hist{display:grid;gap:5px;margin:14px 0 6px}
-.hrow{display:grid;grid-template-columns:78px 1fr 190px;gap:10px;align-items:center;font-size:13px;font-variant-numeric:tabular-nums}
-.hrow .hb{height:16px;background:#232a2b;border-radius:4px;overflow:hidden}
-.hrow .hb i{display:block;height:100%;background:var(--accent);border-radius:4px}
-.hrow .hv{color:var(--dim);text-align:right;white-space:nowrap}
-@media (max-width:520px){.hrow{grid-template-columns:70px 1fr}.hrow .hv{grid-column:1/-1;text-align:left;margin:-2px 0 4px}.hhead div:last-child{display:none}}
-.hhead{color:var(--dim);font-size:12px}
-#stats details{margin-top:12px;background:var(--panel2)}
-.empty{border:1px dashed var(--line);border-radius:var(--radius);padding:30px;text-align:center;color:var(--dim)}
-details{margin-top:26px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:4px 16px}
-summary{cursor:pointer;padding:10px 0;font-weight:700}
-details p,details li{color:#c4cdca;font-size:14px}
-details code{background:#232a2b;padding:1px 6px;border-radius:5px;font-size:13px}
-.tablewrap{overflow-x:auto}
-table{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0 14px}
-th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;white-space:nowrap}
-td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
-th{color:var(--dim);font-weight:600}
-footer{margin-top:26px;color:var(--dim);font-size:12.5px}
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <aside class="promo" aria-label="홍보">
@@ -158,65 +62,58 @@ footer{margin-top:26px;color:var(--dim);font-size:12.5px}
     <p class="readout" id="readout">그래프 위에 마우스를 올리거나 터치하면 그 품질의 확률을 볼 수 있습니다.</p>
     <h3 class="h3">10% 구간별 실제 기록</h3>
     <div class="hist" id="hist"></div>
-    <details>
-      <summary id="recSummary">전체 뽑기 기록 보기</summary>
-      <div class="tablewrap"><table id="recTable"></table></div>
-    </details>
+    <a class="morelink" id="recLink" href="records.html">전체 뽑기 기록 보기 →</a>
   </section>
 
+  <details id="method">
+    <summary>계산 방식 (궁금한 분만 펼쳐 보세요)</summary>
+    <div class="method">
+      <h4>1. 품질</h4>
+      <p>게임에 표시되는 값은 아니고, 수치가 범위 안에서 어디쯤인지 보기 쉽게 만든 값입니다. 최소치면 0%, 최대치면 100%입니다. 감소형 옵션(−0.1 ~ −7% 등)은 크기로 계산합니다.</p>
+      <p class="formula">품질 = (수치 − 최소) ÷ (최대 − 최소)</p>
+
+      <h4>2. 옵션 확률</h4>
+      <p>게임 안 확률 정보에 표시된 값 그대로입니다. 한 번 뽑을 때 그 옵션이 나올 확률입니다.</p>
+
+      <h4>3. 수치가 뽑히는 방식 (추정)</h4>
+      <p>게임에는 옵션이 나올 확률과 수치의 최소 ~ 최대만 표시되고, 그 안에서 어떤 수치가 얼마나 잘 나오는지는 나와 있지 않습니다. 그래서 통계 자료의 뽑기 기록 <span data-m="n">-</span>회를 보고 다음과 같이 추정했습니다.</p>
+      <ul>
+        <li>수치는 0.1 단위로 나옵니다.</li>
+        <li><b>하위 절반</b>(최소 ~ 최대의 절반)에서 약 <span data-m="low">90%</span>, <b>상위 절반</b>(최대의 절반 초과 ~ 최대)에서 약 <span data-m="high">10%</span>가 나옵니다.</li>
+        <li>각 절반 안에서는 수치가 고르게 나옵니다.</li>
+      </ul>
+      <p>예를 들어 범위가 0.1 ~ 8%인 옵션은 0.1 ~ 4.0%가 약 <span data-m="low">90%</span>, 4.1 ~ 8.0%가 약 <span data-m="high">10%</span>입니다.</p>
+
+      <h4>4. 이 수치 이상 확률</h4>
+      <p>한 번 뽑았을 때 수치가 그 값 이상으로 나올 확률입니다. 0.1 단위 수치의 개수로 셉니다.</p>
+      <p class="formula">하위 절반의 수치: 상위 절반 비율 + 하위 절반 비율 × (그 수치부터 절반까지의 수치 개수 ÷ 하위 절반의 수치 개수)</p>
+      <p class="formula">상위 절반의 수치: 상위 절반 비율 × (그 수치부터 최대치까지의 수치 개수 ÷ 상위 절반의 수치 개수)</p>
+
+      <h4>5. 1회당 확률 · 평균 뽑기 수 · 기대 비용</h4>
+      <p class="formula">1회당 확률 = 옵션 확률 × 이 수치 이상 확률</p>
+      <p class="formula">평균 뽑기 수 = 1 ÷ 1회당 확률</p>
+      <p class="formula">기대 비용 = 평균 뽑기 수 × 리롤 1회 비용</p>
+      <p class="example" id="methodExample"></p>
+
+      <h4>6. 알아둘 점</h4>
+      <ul>
+        <li>상위 절반 비율은 통계 자료에서 계산하므로 기록이 늘어나면 값이 달라집니다. 지금 기록으로는 실제 값이 <span data-m="ci">6% ~ 16%</span> 사이일 수 있습니다.</li>
+        <li>상위 절반 기록이 아직 적어, 그 안에서 정말 고르게 나오는지는 확실하지 않습니다.</li>
+        <li>옵션 종류나 해금·리롤과 상관없이 같은 방식으로 뽑힌다고 가정합니다.</li>
+        <li>기대 비용은 그 옵션 하나만 노리고 계속 리롤했을 때의 평균이며, 실제 거래 시세와는 다릅니다.</li>
+      </ul>
+    </div>
+  </details>
   <details>
-    <summary>계산 방식</summary>
-    <ul>
-      <li><b>품질</b> = (수치 − 최소) ÷ (최대 − 최소). 최소치면 0%, 최대치면 100%입니다. 감소형 옵션(−0.1 ~ −7% 등)은 크기로 계산합니다.</li>
-      <li><b>옵션 확률</b>은 게임 안 확률 정보에 표시된 값입니다. 한 번 뽑을 때 그 옵션이 나올 확률입니다.</li>
-      <li><b>이 수치 이상 확률</b>은 게임에 공개된 값이 아닙니다. 게임에는 옵션이 나올 확률과 수치의 최소 ~ 최대만 표시되므로, 위 <b>통계 자료</b>에서 수치가 뽑히는 방식을 추정해 계산한 <b>추정치</b>입니다(* 표시).</li>
-      <li>뽑기 기록을 보면 수치는 0.1 단위로 나오고, <b>하위 절반</b>(최소 ~ 최대의 절반)에서 약 90%, <b>상위 절반</b>(최대의 절반 초과 ~ 최대)에서 약 10%가 나오며, 각 절반 안에서는 수치가 고르게 나옵니다. 예를 들어 범위가 0.1 ~ 8%인 옵션은 0.1 ~ 4.0%가 약 90%, 4.1 ~ 8.0%가 약 10%입니다.</li>
-      <li>상위 절반이 나올 비율은 통계 자료에서 계산하므로 기록이 늘어나면 값이 달라집니다. 상위 절반 기록이 아직 적어, 그 안에서 정말 고르게 나오는지는 확실하지 않습니다.</li>
-      <li><b>1회당 확률</b> = 옵션 확률 × 이 수치 이상 확률. <b>평균 뽑기 수</b> = 1 ÷ 1회당 확률. <b>기대 비용</b> = 평균 뽑기 수 × 리롤 1회 비용.</li>
-    </ul>
-    <p>옵션 전체 확률표</p>
+    <summary>옵션 전체 확률표</summary>
     <div class="tablewrap"><table id="table"></table></div>
   </details>
   <footer>비공식 팬 계산기입니다. 확률표는 게임 내 표시 기준이며 게임 업데이트로 달라질 수 있습니다.</footer>
 </div>
 
+<script src="options.js"></script>
 <script>
-/* ───────── 데이터: [직업, 옵션, 나올 확률(%), 최대치(%), 감소형?]  최소치는 모두 0.1 ───────── */
-const RAW = [
- ["광부","곡괭이질 시간 감소",1.1628,4],["광부","정타 +3 확률",1.1628,20],["광부","노다지 확률 증가",1.1628,30],
- ["광부","광석 하나 더 확률",1.1628,2],["광부","주괴 하나 더 확률",1.1628,3],["광부","제련 시간 감소",1.1628,10],
- ["약초꾼","캐는 시간 감소",1.1628,15],["약초꾼","2개짜리 흙더미 확률",1.1628,6],["약초꾼","약초 하나 더 확률",1.1628,2],
- ["약초꾼","산삼 한 뿌리 더 확률",1.1628,13],["약초꾼","귀한 약초 확률",1.1628,6],["약초꾼","산삼 확률 증가",1.1628,15],
- ["나무꾼","한 방 확률",0.99668,7],["나무꾼","피해 +1 확률",0.99668,20],["나무꾼","통나무 끌기 시간 감소",0.99668,7],
- ["나무꾼","나무 하나 더 확률",0.99668,2],["나무꾼","섬유, 고무, 과일 확률",0.99668,9],["나무꾼","고목 확률",0.99668,1],
- ["나무꾼","큰 나무 확률",0.99668,10],
- ["낚시꾼","대물 확률 증가",1.1628,15],["낚시꾼","초대물 확률",1.1628,7],["낚시꾼","좋은 물고기 확률 증가",1.1628,15],
- ["낚시꾼","입질 대기 시간 감소",1.1628,6],["낚시꾼","물고기 한 마리 더 확률",1.1628,2],["낚시꾼","미끼 아낄 확률",1.1628,16],
- ["농사꾼","농사 동작 시간 감소",1.3953,10],["농사꾼","가꾸기 뜰 확률",1.3953,7,true],["농사꾼","작물 하나 더 확률",1.3953,2],
- ["농사꾼","대풍 확률",1.3953,2],["농사꾼","왕호박 씨앗 확률 증가",1.3953,25],
- ["건설","기술 확인 뜰 확률",2.3256,3,true],["건설","시공 시간 감소",2.3256,5],["건설","건설 보수 증가",2.3256,3],
- ["환경미화","봉투 꺼내기, 싣기 시간 감소",1.3953,10],["환경미화","던지기 힘 차는 시간 감소",1.3953,12],
- ["환경미화","환경미화 보수 증가",1.3953,2],["환경미화","재료 확률",1.3953,9],["환경미화","재료 하나 더 확률",1.3953,20],
- ["물류","택배 보수 증가",1.7442,3],["물류","트럭 보수 증가",1.7442,3],["물류","포장 보수 증가",1.7442,3],["물류","물류 보수 증가",1.7442,2],
- ["세차","물통 최대량 증가",0.87209,15],["세차","물 채우는 시간 감소",0.87209,16],["세차","분사 물 사용량 감소",0.87209,10],
- ["세차","닦는 범위 증가",0.87209,2],["세차","깔끔 수당 확률",0.87209,10],["세차","깔끔 수당",0.87209,6],
- ["세차","세차 보수 증가",0.87209,2],["세차","기여 보너스",0.87209,6],
- ["요리 알바","일품 확률",1.7442,2],["요리 알바","일품 하나 더 확률",1.7442,20],["요리 알바","조리 시간 감소",1.7442,2],
- ["요리 알바","요리 알바 보수 증가",1.7442,2],
- ["털이","소음 감소",3.4884,10],["털이","집 안 뒤지기 시간 감소",3.4884,8],["털이","우편함 털이 시간 감소",6.9767,14],
- ["한탕","폐차 수당 증가",3.4884,3],["한탕","폐차 재료 하나 더 확률",3.4884,20],["한탕","드릴 시간 감소",6.9767,8],
- ["생활","기력 회복량 증가",0.77519,8],["생활","달릴 수 있는 시간 증가",0.77519,6],["생활","달리는 속도 증가",0.77519,2]
-];
-const OPTIONS = {};
-RAW.forEach((r, i) => { OPTIONS[r[1]] = {job: r[0], name: r[1], prob: r[2], lo: 0.1, hi: r[3], neg: !!r[4], idx: i}; });
-const NAMES = RAW.map(r => r[1]);
-
 /* ───────── 계산 ───────── */
-function quality(name, value) {
-  const o = OPTIONS[name];
-  if (!o || value == null || isNaN(value)) return null;
-  return (Math.abs(value) - o.lo) / (o.hi - o.lo);
-}
 // ── 수치가 뽑히는 방식 (통계 자료로 추정한 모델) ──
 // 게임에는 "나올 확률"과 "최소 ~ 최대"만 표시되지만, 뽑기 기록을 보면
 //   · 수치는 0.1 단위로 나오고
@@ -224,7 +121,6 @@ function quality(name, value) {
 //   · 각 절반 안에서는 수치가 고르게 나온다.
 // 상위 절반이 나올 비율(P_HIGH)은 통계 자료에서 계산하므로 기록이 늘면 자동으로 바뀐다.
 let QS = [], MODEL = null, P_HIGH = 0.10, STAT_N = 0, STAT_HIGH = 0;
-const isHigh = (name, v) => Math.abs(v) > OPTIONS[name].hi / 2 + 1e-9;
 function buildModel(qs) {                          // 그래프용: 품질 1% 단위 실제 기록(raw)과 모델 예상(d)
   const n = qs.length, raw = Array(100).fill(0);
   qs.forEach(q => raw[Math.min(Math.max(Math.floor(q * 100 + 1e-6), 0), 99)]++);
@@ -440,9 +336,27 @@ if (typeof document !== "undefined") (function () {
   }
   function fix(it) { const o = OPTIONS[it.option]; if (o && it.value != null) it.value = o.neg ? -Math.abs(it.value) : Math.abs(it.value); }
 
-  $("cost").addEventListener("input", () => { render(); save(); });
+  $("cost").addEventListener("input", () => { render(); renderMethod(); save(); });
   $("sort").addEventListener("change", () => { render(); save(); });
   $("clear").addEventListener("click", () => { if (items.length && confirm(`등록한 ${items.length}개를 모두 지울까요?`)) { items = []; render(); save(); status(""); } });
+
+  /* ── 계산 방식 설명의 숫자와 예시 (통계 자료와 리롤 비용에 맞춰 채움) ── */
+  function wilson(k, n) {                          // 95% 신뢰구간
+    const z = 1.96, p = k / n, den = 1 + z * z / n, mid = (p + z * z / (2 * n)) / den,
+          wid = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / den;
+    return [Math.max(mid - wid, 0), Math.min(mid + wid, 1)];
+  }
+  function renderMethod() {
+    const set = (k, t) => document.querySelectorAll(`[data-m="${k}"]`).forEach(e => { e.textContent = t; });
+    set("low", pct(1 - P_HIGH, 0)); set("high", pct(P_HIGH, 0));
+    if (STAT_N) { set("n", STAT_N); const ci = wilson(STAT_HIGH, STAT_N); set("ci", `${pct(ci[0], 0)} ~ ${pct(ci[1], 0)}`); }
+    const name = "집 안 뒤지기 시간 감소", v = 6.7, o = OPTIONS[name], cost = +$("cost").value || 0;
+    const half = Math.round(o.hi * 5), cnt = half * 2 - Math.round(v * 10) + 1, r = calc(name, v, cost);
+    $("methodExample").textContent = `예: ${name} ${v}% (범위 ${rangeText(o)}) → 상위 절반 ${num(o.hi / 2 + 0.1)} ~ ${o.hi}%의 수치 ${half}개 가운데 ${v} ~ ${o.hi}%가 ${cnt}개이므로, `
+      + `이 수치 이상 확률은 ${pct(P_HIGH, 1)} × ${cnt} ÷ ${half} = ${pct(r.pq)}입니다. 여기에 옵션 확률 ${pct(r.pOpt, 2)}를 곱하면 1회당 ${pct(r.per)}, `
+      + `평균 약 ${Math.round(r.pulls).toLocaleString("ko-KR")}회, 리롤 1회 ${cost}만원 기준 기대 비용은 약 ${money(r.cost)}입니다.`;
+  }
+  renderMethod();
 
   /* ── 확률표 ── */
   (function () {
@@ -493,11 +407,10 @@ if (typeof document !== "undefined") (function () {
     const avg = qs.reduce((a, b) => a + b, 0) / n, med = n % 2 ? qs[(n - 1) / 2] : (qs[n / 2 - 1] + qs[n / 2]) / 2;
     const ge = t => qs.filter(q => q >= t - 1e-6).length;
     const tiles = $("statsTiles"); tiles.innerHTML = "";
-    const z = 1.96, ph = STAT_HIGH / n, den = 1 + z * z / n, mid = (ph + z * z / (2 * n)) / den,
-          wid = z * Math.sqrt(ph * (1 - ph) / n + z * z / (4 * n * n)) / den;      // 95% 신뢰구간(윌슨)
+    const ph = STAT_HIGH / n, ci = wilson(STAT_HIGH, n);
     tiles.append(statBox("기록 수", n + "회"), statBox("평균 품질", pct(avg, 1)), statBox("중앙값", pct(med, 1)),
       statBox("하위 절반에서 나온 비율", pct(1 - ph, 1), false, `${n - STAT_HIGH}회 · 최소 ~ 최대의 절반`),
-      statBox("상위 절반에서 나온 비율", pct(ph, 1), false, `${STAT_HIGH}회 · 오차 범위 ${pct(Math.max(mid - wid, 0), 0)} ~ ${pct(mid + wid, 0)}`));
+      statBox("상위 절반에서 나온 비율", pct(ph, 1), false, `${STAT_HIGH}회 · 오차 범위 ${pct(ci[0], 0)} ~ ${pct(ci[1], 0)}`));
     drawChart();
     const hist = $("hist"); hist.innerHTML = "";
     const head = document.createElement("div"); head.className = "hrow hhead";
@@ -513,15 +426,11 @@ if (typeof document !== "undefined") (function () {
       v.textContent = `${pct(c / n, 1)} (${c}회) · ${pct((i < 5 ? 1 - P_HIGH : P_HIGH) / 5, 1)}`;
       row.append(a, b, v); hist.appendChild(row);
     });
-    $("recSummary").textContent = `전체 뽑기 기록 보기 (${n}회)`;
-    const t = $("recTable"); t.innerHTML = "";
-    const hr = t.insertRow(); ["회차", "종류", "직업", "옵션", "수치", "품질"].forEach((h, i) => { const th = document.createElement("th"); th.textContent = h; if (i === 0 || i > 3) th.className = "n"; hr.appendChild(th); });
-    recs.forEach((r, i) => { const o = OPTIONS[r.o], tr = t.insertRow();
-      [i + 1, r.t, o ? o.job : "-", r.o, num(r.v) + "%", pct(r.q, 1)].forEach((v, k) => { const td = tr.insertCell(); td.textContent = v; if (k === 0 || k > 3) td.className = "n"; }); });
+    $("recLink").textContent = `전체 뽑기 기록 보기 (${n}회) →`;
   }
   fetch("stats.json?t=" + Date.now()).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => {
     if (!d.records || !d.records.length) throw 0;
-    setStats(d.records); renderStats(d); render();
+    setStats(d.records); renderStats(d); render(); renderMethod();
   }).catch(() => { $("statsSub").textContent = "통계 자료를 불러오지 못했습니다. 품질별 확률은 대략적인 값으로 계산됩니다."; });
 
   /* ── 스크린샷 인식 (Tesseract.js, 브라우저 안에서 처리) ── */
