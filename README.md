@@ -16,6 +16,14 @@
 - `style.css` 공용 스타일
 - `stats.json` 통계 자료(뽑기 기록)
 
+## 고친 뒤 올리기 전에
+
+`style.css` 나 `options.js` 를 고쳤으면 아래를 실행합니다. 두 HTML 이 부르는 주소 뒤의 `?v=` 값이 바뀌어, 방문자 브라우저가 예전 파일을 붙들고 있지 않게 됩니다.
+
+```
+python tools/stamp.py
+```
+
 ## 통계 자료 갱신
 
 `stats.json` 은 `옵션 확률표.xlsx` 의 뽑기 기록에서 만듭니다.

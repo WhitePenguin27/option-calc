@@ -5,8 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>옷 연성 옵션 계산기</title>
 <link rel="icon" href="data:,">
-<meta name="description" content="옷 연성 옵션의 품질과 나올 확률을 계산합니다. 스크린샷을 올리거나 옵션과 수치를 직접 입력하세요.">
-<link rel="stylesheet" href="style.css">
+<meta name="description" content="옷 연성 옵션의 품질과 나올 확률을 계산합니다. 옵션과 수치를 입력하거나 캡처를 붙여넣으세요.">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-700.css">
+<link rel="stylesheet" href="style.css?v=86bc8771">
 </head>
 <body>
 <aside class="promo" aria-label="홍보">
@@ -19,102 +23,105 @@
     <a class="tab" href="records.html">뽑기 기록</a>
   </div>
 </nav>
-<div class="wrap">
-  <header>
-    <h1>옷 연성 옵션 <span>계산기</span></h1>
-    <p>스크린샷을 올리거나 옵션과 수치를 입력하면 품질과 나올 확률을 계산합니다.</p>
+<main class="wrap">
+  <header class="page-head">
+    <h1>옷 연성 옵션 계산기</h1>
+    <p>옵션과 수치를 넣으면 품질과, 그만한 수치가 다시 나올 확률을 계산합니다.</p>
   </header>
 
-  <section class="inputs">
-    <div class="card">
-      <h2>스크린샷으로 등록</h2>
-      <div class="drop" id="drop" tabindex="0" role="button" aria-label="스크린샷 올리기">
-        <strong>아이템 정보 창 캡처를 여기에 놓으세요</strong>
-        <span>클릭해서 파일 선택 · <kbd>Ctrl</kbd>+<kbd>V</kbd> 로 붙여넣기 · 여러 장 가능</span>
-        <small>옵션 글자가 보이게 정보 창만 잘라낸 캡처가 가장 잘 읽힙니다. 이미지는 서버로 보내지 않고 이 브라우저 안에서만 처리합니다.</small>
+  <div class="entry">
+    <div class="form-side">
+      <div class="form-row">
+        <div class="field"><label for="opt">옵션</label><select id="opt" class="ctl"></select></div>
+        <div class="field"><label for="val">수치</label><div class="with-unit"><input id="val" class="ctl" type="number" step="0.1" inputmode="decimal" placeholder="6.7"></div></div>
+      </div>
+      <p class="hint" id="hint">옵션을 고르면 수치 범위와 나올 확률이 보입니다.</p>
+      <button class="btn primary" id="add" type="button">계산하기</button>
+    </div>
+    <div class="drop-side">
+      <div class="drop" id="drop" tabindex="0" role="button" aria-label="캡처 올리기">
+        <strong>캡처로 한 번에 넣기</strong>
+        <span>아이템 정보 창 캡처를 여기에 끌어다 놓거나 <kbd>Ctrl</kbd> <kbd>V</kbd>로 붙여넣으세요. 눌러서 파일을 골라도 됩니다.</span>
+        <small>정보 창만 잘라낸 캡처가 가장 잘 읽힙니다. 이미지는 이 브라우저 안에서만 읽습니다.</small>
       </div>
       <input type="file" id="file" accept="image/*" multiple hidden>
     </div>
-    <div class="card">
-      <h2>직접 입력</h2>
-      <div class="row">
-        <div><label for="opt">옵션</label><select id="opt"></select></div>
-        <div><label for="val">수치 (%)</label><input id="val" type="number" step="0.1" inputmode="decimal" placeholder="예: 6.7"></div>
-      </div>
-      <div class="hint" id="hint"></div>
-      <button class="primary" id="add">계산해서 추가</button>
-    </div>
-  </section>
-  <div id="status" role="status" aria-live="polite"></div>
-
-  <p class="notice">품질별 나올 확률은 통계자료에 의존하고 있어 틀릴 수 있으며 감정보석과 연성석 구매에 따라 통계자료가 더 정확해집니다.</p>
-
-  <div class="bar">
-    <h2>계산 결과 <span id="count" class="range"></span></h2>
-    <div class="cost"><label for="cost" style="margin:0">리롤 1회</label><input id="cost" type="number" min="0" step="1" value="20">만원</div>
-    <select id="sort" aria-label="정렬">
-      <option value="added">등록순</option><option value="rare">희귀한 순</option><option value="quality">품질 높은 순</option><option value="group">직업별</option>
-    </select>
-    <button class="ghost" id="clear">전체 지우기</button>
   </div>
-  <div id="list"></div>
+  <p id="status" role="status" aria-live="polite"></p>
 
-  <section class="card" id="stats">
-    <h2>통계 자료</h2>
-    <p class="sub" id="statsSub">통계 자료를 불러오는 중…</p>
-    <div class="stats" id="statsTiles"></div>
-    <h3 class="h3">10% 구간별 실제 기록</h3>
-    <div class="hist" id="hist"></div>
-    <p class="sub more">1% 단위 그래프와 전체 기록은 위쪽 <a href="records.html">뽑기 기록</a>에서 볼 수 있습니다.</p>
+  <section class="sec" aria-labelledby="h-result">
+    <div class="sec-head">
+      <h2 id="h-result">계산 결과</h2><span class="count" id="count"></span>
+      <div class="tools">
+        <label class="cost">리롤 1회 <input id="cost" class="ctl" type="number" min="0" step="1" value="20"> 만원</label>
+        <select id="sort" class="ctl sm" aria-label="정렬">
+          <option value="added">최근에 넣은 순</option><option value="rare">드문 순</option><option value="quality">품질 높은 순</option><option value="group">직업별</option>
+        </select>
+        <button class="btn text" id="clear" type="button">전체 지우기</button>
+      </div>
+    </div>
+    <p class="notice">품질별 나올 확률은 통계자료에 의존하고 있어 틀릴 수 있으며 감정보석과 연성석 구매에 따라 통계자료가 더 정확해집니다.</p>
+    <div id="list"></div>
   </section>
 
-  <details id="method">
-    <summary>계산 방식 (궁금한 분만 펼쳐 보세요)</summary>
-    <div class="method">
-      <h4>1. 품질</h4>
-      <p>게임에 표시되는 값은 아니고, 수치가 범위 안에서 어디쯤인지 보기 쉽게 만든 값입니다. 최소치면 0%, 최대치면 100%입니다. 감소형 옵션(−0.1 ~ −7% 등)은 크기로 계산합니다.</p>
-      <p class="formula">품질 = (수치 − 최소) ÷ (최대 − 최소)</p>
+  <section class="sec" id="stats" aria-labelledby="h-stats">
+    <div class="sec-head"><h2 id="h-stats">통계 자료</h2></div>
+    <p class="sec-sub" id="statsSub">통계 자료를 불러오는 중입니다.</p>
+    <div class="zc" id="zc"></div>
+    <p class="zc-note" id="zcNote" hidden><span><i class="dash"></i>점선은 추정한 방식대로라면 구간마다 나와야 하는 비율입니다.</span></p>
+    <div class="facts" id="statsFacts"></div>
+    <p class="sec-sub" style="margin-top:20px">1% 단위 그래프와 전체 기록은 <a href="records.html">뽑기 기록</a>에서 볼 수 있습니다.</p>
+  </section>
 
-      <h4>2. 옵션 확률</h4>
-      <p>게임 안 확률 정보에 표시된 값 그대로입니다. 한 번 뽑을 때 그 옵션이 나올 확률입니다.</p>
+  <section class="sec">
+    <details class="fold" id="method">
+      <summary><span>계산 방식<small>궁금한 분만 펼쳐 보세요</small></span></summary>
+      <div class="method">
+        <h4>1. 품질</h4>
+        <p>게임에 표시되는 값은 아니고, 수치가 범위 안에서 어디쯤인지 보기 쉽게 만든 값입니다. 최소치면 0%, 최대치면 100%입니다. 감소형 옵션(−0.1 ~ −7% 등)은 크기로 계산합니다.</p>
+        <p class="formula">품질 = (수치 − 최소) ÷ (최대 − 최소)</p>
 
-      <h4>3. 수치가 뽑히는 방식 (추정)</h4>
-      <p>게임에는 옵션이 나올 확률과 수치의 최소 ~ 최대만 표시되고, 그 안에서 어떤 수치가 얼마나 잘 나오는지는 나와 있지 않습니다. 그래서 통계 자료의 뽑기 기록 <span data-m="n">-</span>회를 보고 다음과 같이 추정했습니다.</p>
-      <ul>
-        <li>수치는 0.1 단위로 나옵니다.</li>
-        <li><b>하위 절반</b>(최소 ~ 최대의 절반)에서 약 <span data-m="low">90%</span>, <b>상위 절반</b>(최대의 절반 초과 ~ 최대)에서 약 <span data-m="high">10%</span>가 나옵니다.</li>
-        <li>각 절반 안에서는 수치가 고르게 나옵니다.</li>
-      </ul>
-      <p>예를 들어 범위가 0.1 ~ 8%인 옵션은 0.1 ~ 4.0%가 약 <span data-m="low">90%</span>, 4.1 ~ 8.0%가 약 <span data-m="high">10%</span>입니다.</p>
+        <h4>2. 옵션이 나올 확률</h4>
+        <p>게임 안 확률 정보에 표시된 값 그대로입니다. 한 번 뽑을 때 그 옵션이 나올 확률입니다.</p>
 
-      <h4>4. 이 수치 이상 확률</h4>
-      <p>한 번 뽑았을 때 수치가 그 값 이상으로 나올 확률입니다. 0.1 단위 수치의 개수로 셉니다.</p>
-      <p class="formula">하위 절반의 수치: 상위 절반 비율 + 하위 절반 비율 × (그 수치부터 절반까지의 수치 개수 ÷ 하위 절반의 수치 개수)</p>
-      <p class="formula">상위 절반의 수치: 상위 절반 비율 × (그 수치부터 최대치까지의 수치 개수 ÷ 상위 절반의 수치 개수)</p>
+        <h4>3. 수치가 뽑히는 방식 (추정)</h4>
+        <p>게임에는 옵션이 나올 확률과 수치의 최소 ~ 최대만 표시되고, 그 안에서 어떤 수치가 얼마나 잘 나오는지는 나와 있지 않습니다. 그래서 통계 자료의 뽑기 기록 <span data-m="n">-</span>회를 보고 다음과 같이 추정했습니다.</p>
+        <ul>
+          <li>수치는 0.1 단위로 나옵니다.</li>
+          <li><b>하위 절반</b>(최소 ~ 최대의 절반)에서 약 <span data-m="low">90%</span>, <b>상위 절반</b>(최대의 절반 초과 ~ 최대)에서 약 <span data-m="high">10%</span>가 나옵니다.</li>
+          <li>각 절반 안에서는 수치가 고르게 나옵니다.</li>
+        </ul>
+        <p>예를 들어 범위가 0.1 ~ 8%인 옵션은 0.1 ~ 4.0%가 약 <span data-m="low">90%</span>, 4.1 ~ 8.0%가 약 <span data-m="high">10%</span>입니다.</p>
 
-      <h4>5. 1회당 확률 · 평균 뽑기 수 · 기대 비용</h4>
-      <p class="formula">1회당 확률 = 옵션 확률 × 이 수치 이상 확률</p>
-      <p class="formula">평균 뽑기 수 = 1 ÷ 1회당 확률</p>
-      <p class="formula">기대 비용 = 평균 뽑기 수 × 리롤 1회 비용</p>
-      <p class="example" id="methodExample"></p>
+        <h4>4. 이 수치 이상일 확률</h4>
+        <p>한 번 뽑았을 때 수치가 그 값 이상으로 나올 확률입니다. 0.1 단위 수치의 개수로 셉니다.</p>
+        <p class="formula">하위 절반의 수치: 상위 절반 비율 + 하위 절반 비율 × (그 수치부터 절반까지의 수치 개수 ÷ 하위 절반의 수치 개수)</p>
+        <p class="formula">상위 절반의 수치: 상위 절반 비율 × (그 수치부터 최대치까지의 수치 개수 ÷ 상위 절반의 수치 개수)</p>
 
-      <h4>6. 알아둘 점</h4>
-      <ul>
-        <li>상위 절반 비율은 통계 자료에서 계산하므로 기록이 늘어나면 값이 달라집니다. 지금 기록으로는 실제 값이 <span data-m="ci">6% ~ 16%</span> 사이일 수 있습니다.</li>
-        <li>상위 절반 기록이 아직 적어, 그 안에서 정말 고르게 나오는지는 확실하지 않습니다.</li>
-        <li>옵션 종류나 해금·리롤과 상관없이 같은 방식으로 뽑힌다고 가정합니다.</li>
-        <li>기대 비용은 그 옵션 하나만 노리고 계속 리롤했을 때의 평균이며, 실제 거래 시세와는 다릅니다.</li>
-      </ul>
-    </div>
-  </details>
-  <details>
-    <summary>옵션 전체 확률표</summary>
-    <div class="tablewrap"><table id="table"></table></div>
-  </details>
-  <footer>비공식 팬 계산기입니다. 확률표는 게임 내 표시 기준이며 게임 업데이트로 달라질 수 있습니다.</footer>
-</div>
+        <h4>5. 한 번 뽑아 나올 확률, 평균 뽑기 수, 기대 비용</h4>
+        <p class="formula">한 번 뽑아 나올 확률 = 옵션이 나올 확률 × 이 수치 이상일 확률</p>
+        <p class="formula">평균 뽑기 수 = 1 ÷ 한 번 뽑아 나올 확률</p>
+        <p class="formula">기대 비용 = 평균 뽑기 수 × 리롤 1회 비용</p>
+        <p class="example" id="methodExample"></p>
 
-<script src="options.js"></script>
+        <h4>6. 알아둘 점</h4>
+        <ul>
+          <li>상위 절반 비율은 통계 자료에서 계산하므로 기록이 늘어나면 값이 달라집니다. 지금 기록으로는 실제 값이 <span data-m="ci">6% ~ 16%</span> 사이일 수 있습니다.</li>
+          <li>상위 절반 기록이 아직 적어, 그 안에서 정말 고르게 나오는지는 확실하지 않습니다.</li>
+          <li>옵션 종류나 해금·리롤과 상관없이 같은 방식으로 뽑힌다고 가정합니다.</li>
+          <li>기대 비용은 그 옵션 하나만 노리고 계속 리롤했을 때의 평균이며, 실제 거래 시세와는 다릅니다.</li>
+        </ul>
+      </div>
+    </details>
+    <details class="fold">
+      <summary><span>옵션 전체 확률표</span></summary>
+      <div class="tbl-wrap"><table id="table"></table></div>
+    </details>
+  </section>
+  <footer class="foot">비공식 팬 계산기입니다. 확률표는 게임 안 표시 기준이며 게임 업데이트로 달라질 수 있습니다.</footer>
+</main>
+
+<script src="options.js?v=3c694c53"></script>
 <script>
 /* ───────── 계산 ───────── */
 function calc(name, value, rerollCost) {
@@ -189,10 +196,12 @@ function money(man) {              // 만원 단위
 }
 
 /* ═════════ 화면 ═════════ */
+/* ═════════ 화면 ═════════ */
 if (typeof document !== "undefined") (function () {
   const $ = id => document.getElementById(id);
+  const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const KEY = "option-calc-v1";
-  let items = [], seq = 1;
+  let items = [], seq = 1, fresh = null;       // fresh: 방금 넣은 항목 (게이지가 움직이며 나타남)
   const thumbs = {};                           // id -> dataURL (저장하지 않음)
   try {
     const d = JSON.parse(localStorage.getItem(KEY) || "{}");
@@ -206,7 +215,7 @@ if (typeof document !== "undefined") (function () {
 
   function optionSelect(sel, withBlank) {
     sel.innerHTML = "";
-    if (withBlank) sel.add(new Option("옵션을 선택하세요", ""));
+    if (withBlank) sel.add(new Option("옵션을 골라 주세요", ""));
     let og = null;
     RAW.forEach(r => {
       if (!og || og.label !== r[0]) { og = document.createElement("optgroup"); og.label = r[0]; sel.appendChild(og); }
@@ -217,26 +226,22 @@ if (typeof document !== "undefined") (function () {
   const rangeText = o => (o.neg ? "−" : "") + o.lo + " ~ " + (o.neg ? "−" : "") + o.hi + "%";
   $("opt").addEventListener("change", () => {
     const o = OPTIONS[$("opt").value];
-    $("hint").textContent = o ? `${o.job} · 범위 ${rangeText(o)} · 옵션 확률 ${o.prob}%` : "";
+    $("hint").textContent = o ? `${o.job} 옵션입니다. 수치 범위 ${rangeText(o)}, 나올 확률 ${o.prob}%.` : "옵션을 고르면 수치 범위와 나올 확률이 보입니다.";
   });
+  function addItem(name, v) {
+    const it = {id: seq++, option: name, value: OPTIONS[name].neg ? -Math.abs(v) : v};
+    fresh = it.id; items.push(it); render(); save();
+  }
   function addManual() {
     const name = $("opt").value, v = parseFloat($("val").value);
-    if (!name) return status("옵션을 먼저 선택하세요.", true);
-    if (isNaN(v)) return status("수치를 입력하세요.", true);
-    items.push({id: seq++, option: name, value: OPTIONS[name].neg ? -Math.abs(v) : v});
-    $("val").value = ""; status(`추가했습니다: ${name} ${num(v)}%`); render(); save();
+    if (!name) return status("옵션을 먼저 골라 주세요.", true);
+    if (isNaN(v)) return status("수치를 입력해 주세요.", true);
+    addItem(name, v);
+    $("val").value = ""; status(`계산했습니다: ${name} ${num(v)}%`);
   }
   $("add").addEventListener("click", addManual);
   $("val").addEventListener("keydown", e => { if (e.key === "Enter") addManual(); });
 
-  function statBox(label, value, est, sub) {
-    const d = document.createElement("div"); d.className = "stat" + (est ? " est" : "");
-    const b = document.createElement("b"); b.textContent = value;
-    const s = document.createElement("span"); s.textContent = label;
-    d.append(b, s);
-    if (sub) { const m = document.createElement("small"); m.textContent = sub; d.appendChild(m); }
-    return d;
-  }
   function sorted() {
     const cost = +$("cost").value || 0, mode = $("sort").value, arr = items.slice();
     const c = i => calc(i.option, i.value, cost);
@@ -250,67 +255,65 @@ if (typeof document !== "undefined") (function () {
     const list = $("list"), cost = +$("cost").value || 0;
     list.innerHTML = "";
     $("count").textContent = items.length ? `${items.length}개` : "";
+    $("clear").hidden = !items.length;
     if (!items.length) {
-      const e = document.createElement("div"); e.className = "empty";
-      e.textContent = "아직 등록한 옵션이 없습니다. 위에서 스크린샷을 올리거나 옵션과 수치를 입력해 보세요.";
-      list.appendChild(e); return;
+      const e = mk("div", "empty");
+      e.appendChild(mk("span", "", "아직 계산한 옵션이 없습니다. 위에 옵션과 수치를 넣거나 캡처를 붙여넣어 보세요."));
+      const ex = mk("button", "btn", "예시로 계산해 보기"); ex.type = "button";
+      ex.addEventListener("click", () => { addItem("집 안 뒤지기 시간 감소", 6.7); status("예시를 넣었습니다: 집 안 뒤지기 시간 감소 6.7%"); });
+      e.appendChild(ex); list.appendChild(e); return;
     }
     sorted().forEach(it => list.appendChild(card(it, cost)));
+    fresh = null;
   }
+  function cell(value, label) {
+    const c = mk("div", "cell"); c.append(numUnit(mk("strong"), value), mk("span", "", label)); return c;
+  }
+  // 결과 카드: 옵션 이름과 수치는 카드에서 바로 고칠 수 있다.
   function card(it, cost) {
     const o = OPTIONS[it.option], r = o ? calc(it.option, it.value, cost) : null;
-    const el = document.createElement("article"); el.className = "item" + (thumbs[it.id] ? "" : " noimg");
-    if (thumbs[it.id]) { const im = document.createElement("img"); im.className = "thumb"; im.src = thumbs[it.id]; im.alt = "등록한 스크린샷"; el.appendChild(im); }
-    const body = document.createElement("div"); el.appendChild(body);
+    const el = mk("article", "tip" + (r ? (r.high ? " hi" : " lo") : "") + (it.id === fresh ? " fresh" : ""));
+    const box = mk("div", "tip-in" + (thumbs[it.id] ? " has-thumb" : "")); el.appendChild(box);
+    if (thumbs[it.id]) { const im = mk("img", "thumb"); im.src = thumbs[it.id]; im.alt = "등록한 캡처"; box.appendChild(im); }
+    const body = mk("div", "tip-body"); box.appendChild(body);
 
-    const top = document.createElement("div"); top.className = "top";
-    const w1 = document.createElement("div"), w2 = document.createElement("div");
-    const l1 = document.createElement("label"); l1.textContent = "옵션";
-    const sel = document.createElement("select"); optionSelect(sel, !o); sel.value = it.option || "";
-    const l2 = document.createElement("label"); l2.textContent = "수치 (%)";
-    const inp = document.createElement("input"); inp.type = "number"; inp.step = "0.1"; inp.value = it.value == null ? "" : num(Math.abs(it.value));
-    l1.htmlFor = sel.id = "o" + it.id; l2.htmlFor = inp.id = "v" + it.id;
-    w1.append(l1, sel); w2.append(l2, inp);
-    const del = document.createElement("button"); del.className = "ghost"; del.textContent = "삭제";
-    top.append(w1, w2, del); body.appendChild(top);
+    const head = mk("div", "tip-head");
+    const pick = mk("label", "pick" + (o ? "" : " unset")); pick.appendChild(mk("span", "", o ? o.name : "옵션을 골라 주세요"));
+    const sel = mk("select"); optionSelect(sel, !o); sel.value = it.option || ""; sel.setAttribute("aria-label", "옵션 바꾸기"); pick.appendChild(sel);
+    const val = mk("label", "val");
+    const inp = mk("input"); inp.type = "number"; inp.step = "0.1"; inp.inputMode = "decimal"; inp.placeholder = "?";
+    inp.value = it.value == null ? "" : num(Math.abs(it.value)); inp.setAttribute("aria-label", "수치 고치기 (%)");
+    const vbox = mk("span", "vbox"); vbox.appendChild(inp);          // 숨은 글자가 칸 너비를 정해 수치 폭에 딱 맞춘다
+    const fit = () => { vbox.dataset.v = inp.value || "?"; }; fit(); inp.addEventListener("input", fit);
+    if (o && o.neg) val.appendChild(mk("span", "sign", "−"));
+    val.append(vbox, mk("span", "unit", "%"));
+    head.append(pick, val); body.appendChild(head);
     sel.addEventListener("change", () => { it.option = sel.value || null; fix(it); render(); save(); });
     inp.addEventListener("change", () => { const v = parseFloat(inp.value); it.value = isNaN(v) ? null : v; fix(it); render(); save(); });
+    const act = mk("div", "tip-act"), del = mk("button", "btn text", "삭제"); del.type = "button"; act.appendChild(del);
     del.addEventListener("click", () => { items = items.filter(x => x !== it); delete thumbs[it.id]; render(); save(); });
 
-    if (!o) { const w = document.createElement("div"); w.className = "warnmsg"; w.textContent = "옵션을 읽지 못했습니다. 위 목록에서 직접 골라 주세요."; body.appendChild(w); return el; }
-    const info = document.createElement("div");
-    const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = o.job;
-    const rg = document.createElement("span"); rg.className = "range"; rg.textContent = `범위 ${rangeText(o)}`;
-    info.append(tag, rg); body.appendChild(info);
-    if (!r) { const w = document.createElement("div"); w.className = "warnmsg"; w.textContent = "수치를 읽지 못했습니다. 수치를 입력해 주세요."; body.appendChild(w); return el; }
+    if (!o) { body.append(mk("p", "warn", "옵션을 읽지 못했습니다. 위 이름을 눌러 직접 골라 주세요."), act); return el; }
+    const meta = mk("div", "tip-meta"), minor = mk("div", "minor");
+    minor.append(mk("span", "tag", o.job), mk("span", "", `수치 범위 ${rangeText(o)}`));
+    meta.appendChild(minor); body.appendChild(meta);
+    if (!r) { body.append(mk("p", "warn", "수치를 읽지 못했습니다. 오른쪽 위 물음표 자리에 수치를 넣어 주세요."), act); return el; }
+    const qual = mk("div", "quality"); qual.append(mk("span", "", "품질"), numUnit(mk("strong"), (r.q * 100).toFixed(1) + "%")); meta.appendChild(qual);
+    body.appendChild(gaugeEl(it.option, it.value));
 
-    const qrow = document.createElement("div"); qrow.className = "qrow";
-    const q = document.createElement("span"); q.className = "q"; q.textContent = (r.q * 100).toFixed(1) + "%";
-    const ql = document.createElement("span"); ql.className = "ql"; ql.textContent = "품질";
-    qrow.append(q, ql); body.appendChild(qrow);
-    const meter = document.createElement("div"); meter.className = "meter";
-    const fill = document.createElement("i"); fill.style.width = Math.min(Math.max(r.q, 0), 1) * 100 + "%"; meter.appendChild(fill);
-    const scale = document.createElement("div"); scale.className = "scale";
-    const s1 = document.createElement("span"); s1.textContent = "최소 " + (o.neg ? "−" : "") + o.lo + "%";
-    const s2 = document.createElement("span"); s2.textContent = "최대 " + (o.neg ? "−" : "") + o.hi + "%";
-    scale.append(s1, s2); body.append(meter, scale);
-
-    const stats = document.createElement("div"); stats.className = "stats";
-    stats.append(
-      statBox("옵션 확률", pct(r.pOpt, 2)),
-      statBox("이 수치 이상 확률", pct(r.pq), true, r.high ? `상위 절반 구간 (전체의 약 ${pct(P_HIGH, 0)})` : `하위 절반 구간 (전체의 약 ${pct(1 - P_HIGH, 0)})`),
-      statBox("1회당 확률", pct(r.per), true),
-      statBox("평균 뽑기 수", Math.round(r.pulls).toLocaleString("ko-KR") + "회", true),
-      statBox("기대 비용", money(r.cost), true));
-    body.appendChild(stats);
-    if (!r.inRange) { const w = document.createElement("div"); w.className = "warnmsg"; w.textContent = `수치가 이 옵션의 범위(${rangeText(o)})를 벗어납니다. 옵션이나 수치를 확인해 주세요.`; body.appendChild(w); }
+    const foot = mk("div", "tip-foot"), chain = mk("div", "chain"), out = mk("div", "out");
+    chain.append(cell(pct(r.pOpt, 2), "옵션이 나올 확률"), mk("span", "op", "×"), cell(pct(r.pq), "이 수치 이상일 확률"), mk("span", "op", "="), cell(pct(r.per), "한 번 뽑아 나올 확률"));
+    out.append(cell(Math.round(r.pulls).toLocaleString("ko-KR") + "회", "평균 뽑기 수"), cell(money(r.cost), "기대 비용"));
+    foot.append(chain, out); body.appendChild(foot);
+    if (!r.inRange) body.appendChild(mk("p", "warn", `수치가 이 옵션의 범위(${rangeText(o)})를 벗어납니다. 옵션이나 수치를 확인해 주세요.`));
+    body.appendChild(act);
     return el;
   }
   function fix(it) { const o = OPTIONS[it.option]; if (o && it.value != null) it.value = o.neg ? -Math.abs(it.value) : Math.abs(it.value); }
 
   $("cost").addEventListener("input", () => { render(); renderMethod(); save(); });
   $("sort").addEventListener("change", () => { render(); save(); });
-  $("clear").addEventListener("click", () => { if (items.length && confirm(`등록한 ${items.length}개를 모두 지울까요?`)) { items = []; render(); save(); status(""); } });
+  $("clear").addEventListener("click", () => { if (items.length && confirm(`계산한 ${items.length}개를 모두 지울까요?`)) { items = []; render(); save(); status(""); } });
 
   /* ── 계산 방식 설명의 숫자와 예시 (통계 자료와 리롤 비용에 맞춰 채움) ── */
   function wilson(k, n) {                          // 95% 신뢰구간
@@ -325,49 +328,54 @@ if (typeof document !== "undefined") (function () {
     const name = "집 안 뒤지기 시간 감소", v = 6.7, o = OPTIONS[name], cost = +$("cost").value || 0;
     const half = Math.round(o.hi * 5), cnt = half * 2 - Math.round(v * 10) + 1, r = calc(name, v, cost);
     $("methodExample").textContent = `예: ${name} ${v}% (범위 ${rangeText(o)}) → 상위 절반 ${num(o.hi / 2 + 0.1)} ~ ${o.hi}%의 수치 ${half}개 가운데 ${v} ~ ${o.hi}%가 ${cnt}개이므로, `
-      + `이 수치 이상 확률은 ${pct(P_HIGH, 1)} × ${cnt} ÷ ${half} = ${pct(r.pq)}입니다. 여기에 옵션 확률 ${pct(r.pOpt, 2)}를 곱하면 1회당 ${pct(r.per)}, `
+      + `이 수치 이상일 확률은 ${pct(P_HIGH, 1)} × ${cnt} ÷ ${half} = ${pct(r.pq)}입니다. 여기에 옵션이 나올 확률 ${pct(r.pOpt, 2)}를 곱하면 한 번 뽑아 나올 확률은 ${pct(r.per)}, `
       + `평균 약 ${Math.round(r.pulls).toLocaleString("ko-KR")}회, 리롤 1회 ${cost}만원 기준 기대 비용은 약 ${money(r.cost)}입니다.`;
   }
   renderMethod();
 
-  /* ── 확률표 ── */
+  /* ── 옵션 전체 확률표 ── */
   (function () {
-    const t = $("table");
-    const head = t.insertRow(); ["직업", "옵션", "옵션 확률", "범위"].forEach((h, i) => { const th = document.createElement("th"); th.textContent = h; if (i === 2) th.className = "n"; head.appendChild(th); });
-    RAW.forEach(r => { const o = OPTIONS[r[1]], tr = t.insertRow();
-      [o.job, o.name, o.prob + "%", rangeText(o)].forEach((v, i) => { const td = tr.insertCell(); td.textContent = v; if (i === 2) td.className = "n"; }); });
+    const t = $("table"), head = t.createTHead().insertRow();
+    ["직업", "옵션", "나올 확률", "수치 범위"].forEach((h, i) => { const th = mk("th", i === 2 ? "n" : "", h); head.appendChild(th); });
+    const body = t.createTBody();
+    RAW.forEach(r => { const o = OPTIONS[r[1]], tr = body.insertRow();
+      tr.insertCell().textContent = o.job; tr.cells[0].className = "dim";
+      tr.insertCell().textContent = o.name;
+      numUnit(tr.insertCell(), o.prob + "%").classList.add("n");
+      tr.insertCell().textContent = rangeText(o); });
   })();
 
-  /* ── 통계 자료 ── */
+  /* ── 통계 자료: 품질 10% 구간별 막대를 하위·상위 절반으로 나눠 보여 줌 ── */
   function renderStats(d) {
     const recs = d.records || [], n = recs.length, qs = recs.map(r => r.q).sort((a, b) => a - b);
-    $("statsSub").textContent = `뽑기 기록 ${n}회 기준 · 마지막 갱신 ${d.updated || "-"} · 품질은 옵션 종류와 상관없이 한데 모아 봅니다.`;
+    $("statsSub").textContent = `직접 뽑은 기록 ${n}회로 수치가 나올 확률을 추정합니다. 마지막으로 ${d.updated || "-"}에 갱신했습니다.`;
     const avg = qs.reduce((a, b) => a + b, 0) / n, med = n % 2 ? qs[(n - 1) / 2] : (qs[n / 2 - 1] + qs[n / 2]) / 2;
-    const ge = t => qs.filter(q => q >= t - 1e-6).length;
-    const tiles = $("statsTiles"); tiles.innerHTML = "";
-    const ph = STAT_HIGH / n, ci = wilson(STAT_HIGH, n);
-    tiles.append(statBox("기록 수", n + "회"), statBox("평균 품질", pct(avg, 1)), statBox("중앙값", pct(med, 1)),
-      statBox("하위 절반에서 나온 비율", pct(1 - ph, 1), false, `${n - STAT_HIGH}회 · 최소 ~ 최대의 절반`),
-      statBox("상위 절반에서 나온 비율", pct(ph, 1), false, `${STAT_HIGH}회 · 오차 범위 ${pct(ci[0], 0)} ~ ${pct(ci[1], 0)}`));
-    const hist = $("hist"); hist.innerHTML = "";
-    const head = document.createElement("div"); head.className = "hrow hhead";
-    ["품질 구간", "실제로 나온 비율", "실제 (횟수) · 모델 예상"].forEach((t, i) => { const c = document.createElement("div"); c.textContent = t; if (i === 2) c.className = "hv"; head.appendChild(c); });
-    hist.appendChild(head);
     const bins = Array(10).fill(0); qs.forEach(q => bins[Math.min(Math.max(Math.floor(q * 10 + 1e-6), 0), 9)]++);
-    const mx = Math.max(...bins, 1);
-    bins.forEach((c, i) => {
-      const row = document.createElement("div"); row.className = "hrow";
-      const a = document.createElement("div"); a.textContent = `${i * 10} ~ ${i * 10 + 10}%`;
-      const b = document.createElement("div"); b.className = "hb"; const f = document.createElement("i"); f.style.width = c / mx * 100 + "%"; b.appendChild(f);
-      const v = document.createElement("div"); v.className = "hv";
-      v.textContent = `${pct(c / n, 1)} (${c}회) · ${pct((i < 5 ? 1 - P_HIGH : P_HIGH) / 5, 1)}`;
-      row.append(a, b, v); hist.appendChild(row);
+    const top = Math.max(...bins, 1) / n, H = 122, ci = wilson(STAT_HIGH, n);
+    const box = $("zc"); box.innerHTML = "";
+    [["lo", "하위 절반", n - STAT_HIGH, 1 - P_HIGH, 0, "최소 ~ 최대치의 절반"],
+     ["hi", "상위 절반", STAT_HIGH, P_HIGH, 5, `실제 값은 ${pct(ci[0], 0)} ~ ${pct(ci[1], 0)} 사이일 수 있음`]].forEach(([cls, name, cnt, share, from, note]) => {
+      const half = mk("div", "zc-half " + cls), head = mk("div", "zc-head");
+      head.append(mk("strong", "", name), numUnit(mk("span"), pct(cnt / n, 1)), mk("span", "", `${cnt}회`), mk("span", "", note));
+      const plot = mk("div", "zc-plot"), xs = mk("div", "zc-x");
+      for (let i = from; i < from + 5; i++) {
+        const col = mk("div", "zc-col"), bar = mk("i"); bar.style.height = bins[i] / n / top * H + "px";
+        col.append(numUnit(mk("span"), pct(bins[i] / n, 1)), bar); plot.appendChild(col);
+        const x = mk("div", "", `${i * 10}~${i * 10 + 10}`); x.appendChild(mk("small", "", `${bins[i]}회`)); xs.appendChild(x);
+      }
+      const model = mk("u", "zc-model"); model.style.bottom = Math.min(share / 5 / top, 1.15) * H + "px"; model.title = `추정한 방식의 구간당 비율 ${pct(share / 5, 1)}`;
+      plot.appendChild(model);
+      half.append(head, plot, xs); box.appendChild(half);
     });
+    $("zcNote").hidden = false;
+    const facts = $("statsFacts"); facts.innerHTML = "";
+    [[n + "회", "뽑기 기록"], [pct(avg, 1), "평균 품질"], [pct(med, 1), "품질 중앙값"]].forEach(([v, l]) => {
+      const f = mk("div", "fact"); f.append(numUnit(mk("strong"), v), mk("span", "", l)); facts.appendChild(f); });
   }
   fetch("stats.json?t=" + Date.now()).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => {
     if (!d.records || !d.records.length) throw 0;
     setStats(d.records); renderStats(d); render(); renderMethod();
-  }).catch(() => { $("statsSub").textContent = "통계 자료를 불러오지 못했습니다. 품질별 확률은 대략적인 값으로 계산됩니다."; });
+  }).catch(() => { $("statsSub").textContent = "통계 자료를 불러오지 못했습니다. 확률은 대략적인 값으로 계산됩니다. 잠시 뒤 새로고침해 주세요."; });
 
   /* ── 스크린샷 인식 (Tesseract.js, 브라우저 안에서 처리) ── */
   let workerP = null;
@@ -412,11 +420,11 @@ if (typeof document !== "undefined") (function () {
         if (it.option && it.value != null) break;
       }
       fix(it);
-      status(it.option && it.value != null ? `읽었습니다: ${it.option} ${num(Math.abs(it.value))}% — 캡처와 맞는지 확인해 주세요.` : "일부를 읽지 못했습니다. 아래 카드에서 옵션과 수치를 직접 고쳐 주세요.", !(it.option && it.value != null));
+      status(it.option && it.value != null ? `읽었습니다: ${it.option} ${num(Math.abs(it.value))}%. 캡처와 맞는지 확인해 주세요.` : "일부를 읽지 못했습니다. 아래 카드에서 옵션 이름이나 수치를 눌러 직접 고쳐 주세요.", !(it.option && it.value != null));
     } catch (e) {
       status("글자 인식 기능을 불러오지 못했습니다. 아래 카드에서 옵션과 수치를 직접 입력해 주세요.", true);
     }
-    items.push(it); render(); save();
+    fresh = it.id; items.push(it); render(); save();
   }
   const drop = $("drop"), file = $("file");
   drop.addEventListener("click", () => file.click());
@@ -426,7 +434,6 @@ if (typeof document !== "undefined") (function () {
   ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
   drop.addEventListener("drop", e => handleFiles(e.dataTransfer.files));
   document.addEventListener("paste", e => { const fs = [...(e.clipboardData ? e.clipboardData.files : [])]; if (fs.length) { e.preventDefault(); handleFiles(fs); } });
-
   render();
 })();
 if (typeof module !== "undefined") module.exports = {OPTIONS, NAMES, quality, pValueAtLeast, setStats, buildModel, getModel: () => MODEL, calc, parseLines, matchOption, money, pct};

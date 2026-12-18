@@ -71,3 +71,42 @@ function pValueAtLeast(name, value) {
 /* ───────── 표시 형식 ───────── */
 const num = v => (+v.toFixed(2)).toString();
 const pct = (p, d) => (p * 100).toFixed(d == null ? (p < 0.001 ? 3 : p < 0.01 ? 2 : 1) : d) + "%";
+// "1억 6,600만원", "831회", "3.5%" → 숫자는 <b>, 단위는 <small> 로 나눠 넣는다.
+function numUnit(el, text) {
+  String(text).split(/([\d.,]+)/).forEach((part, i) => {
+    if (!part) return;
+    const e = document.createElement(i % 2 ? "b" : "small"); e.textContent = part; el.appendChild(e);
+  });
+  el.classList.add("nu");
+  return el;
+}
+
+/* ───────── 두 구간 게이지 (계산 결과 카드와 뽑기 기록 표가 함께 씀) ───────── */
+// 최소 ~ 최대를 한 줄로 놓고 최대치의 절반에서 나눈다. 왼쪽 = 하위 절반, 오른쪽 = 상위 절반.
+const splitPos = o => (o.hi / 2 - o.lo) / (o.hi - o.lo);        // 나뉘는 위치 (0 ~ 1)
+function gaugeEl(name, value, mini) {
+  const o = OPTIONS[name], mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const q = Math.min(Math.max(quality(name, value), 0), 1), pos = q * 100, split = splitPos(o) * 100, high = isHigh(name, value);
+  const g = mk("div", "gauge" + (mini ? " mini" : "") + (high ? " hi" : " lo"));
+  g.setAttribute("role", "img");
+  g.setAttribute("aria-label", `품질 ${pos.toFixed(1)}%, ${high ? "상위" : "하위"} 절반 구간`);
+  const track = mk("div", "g-track"), zl = mk("i", "g-zone lo"), zh = mk("i", "g-zone hi"), fl = mk("i", "g-fill lo");
+  zl.style.width = `calc(${split}% - 1px)`; zh.style.left = `calc(${split}% + 1px)`;
+  fl.style.width = `min(${pos}%, calc(${split}% - 1px))`;
+  track.append(zl, zh, fl);
+  if (high) {
+    const fh = mk("i", "g-fill hi"); fh.style.left = `calc(${split}% + 1px)`; fh.style.width = `max(0px, calc(${pos - split}% - 1px))`;
+    track.appendChild(fh);
+  }
+  if (mini) { g.appendChild(track); return g; }
+  const mark = mk("b", "g-mark"); mark.style.left = pos + "%"; track.appendChild(mark);
+  const zones = mk("div", "g-zones");
+  const a = mk("span", high ? "" : "on", "하위 절반 "); a.style.width = split + "%"; a.appendChild(mk("b", "", "약 " + pct(1 - P_HIGH, 0)));
+  const b = mk("span", high ? "on" : "", "상위 절반 "); b.appendChild(mk("b", "", "약 " + pct(P_HIGH, 0)));
+  zones.append(a, b);
+  const sign = o.neg ? "−" : "", scale = mk("div", "g-scale");
+  const mid = mk("span", "mid", sign + num(o.hi / 2) + "%"); mid.style.left = split + "%";
+  scale.append(mk("span", "", sign + o.lo + "%"), mid, mk("span", "", sign + o.hi + "%"));
+  g.append(zones, track, scale);
+  return g;
+}
