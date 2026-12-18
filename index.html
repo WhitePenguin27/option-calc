@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>옷 연성 옵션 계산기</title>
+<link rel="icon" href="data:,">
+<meta name="description" content="옷 연성 옵션의 품질과 나올 확률을 계산합니다. 스크린샷을 올리거나 옵션과 수치를 직접 입력하세요.">
+<style>
+:root{
+  --bg:#0d1011; --panel:#15191a; --panel2:#1b2021; --line:#2a3132; --text:#e9eeec; --dim:#8d9896;
+  --accent:#4da680; --accent2:#6fd3a5; --warn:#e0a24a; --bad:#e06a5a; --radius:10px;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);
+  font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;
+  font-size:15px;line-height:1.55}
+.wrap{max-width:1040px;margin:0 auto;padding:28px 18px 64px}
+header h1{margin:0 0 6px;font-size:26px;letter-spacing:-.02em}
+header h1 span{color:var(--accent2)}
+header p{margin:0;color:var(--dim)}
+.promo{background:linear-gradient(90deg,#1d3a2e,#16241e);border-bottom:1px solid #2c5442;color:var(--text);text-align:center;padding:11px 16px;font-size:14.5px}
+.promo strong{color:var(--accent2);font-size:15.5px}
+.promo span{display:inline-block;margin-left:10px;color:#cfe3da}
+@media (max-width:640px){.promo span{display:block;margin:2px 0 0}}
+.inputs{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:22px 0 10px}
+@media (max-width:760px){.inputs{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+.card h2{margin:0 0 12px;font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px}
+.card h2::before{content:"";width:3px;height:15px;background:var(--accent);border-radius:2px}
+.drop{border:1.5px dashed #3a4445;border-radius:var(--radius);padding:22px 14px;text-align:center;color:var(--dim);
+  cursor:pointer;transition:border-color .15s,background .15s;min-height:132px;display:flex;flex-direction:column;justify-content:center;gap:6px}
+.drop strong{color:var(--text);font-size:15px}
+.drop.over,.drop:hover,.drop:focus-visible{border-color:var(--accent);background:#16201c;outline:none}
+.drop small{font-size:12.5px}
+kbd{background:#232a2b;border:1px solid #384041;border-bottom-width:2px;border-radius:5px;padding:0 6px;font:inherit;font-size:12.5px;color:var(--text)}
+label{display:block;font-size:12.5px;color:var(--dim);margin:0 0 5px}
+select,input[type=number]{width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);
+  border-radius:8px;padding:10px 11px;font:inherit}
+select:focus,input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.row{display:grid;grid-template-columns:1fr 120px;gap:10px;margin-bottom:10px}
+.hint{font-size:12.5px;color:var(--dim);min-height:19px;margin:-2px 0 10px}
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:9px 14px}
+button:hover{border-color:#465052}
+button.primary{background:var(--accent);border-color:var(--accent);color:#06140e;font-weight:700;width:100%}
+button.primary:hover{background:var(--accent2)}
+button.ghost{padding:5px 10px;font-size:12.5px;color:var(--dim)}
+#status{min-height:22px;margin:4px 2px 14px;font-size:13px;color:var(--accent2)}
+#status.err{color:var(--warn)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:8px 0 12px}
+.bar h2{margin:0;font-size:17px;flex:1}
+.bar .cost{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--dim)}
+.bar .cost input{width:74px;padding:6px 8px}
+.bar select{width:auto;padding:6px 8px;font-size:13px}
+#list{display:grid;gap:12px}
+.item{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px;display:grid;
+  grid-template-columns:132px 1fr;gap:14px}
+.item.noimg{grid-template-columns:1fr}
+@media (max-width:640px){.item{grid-template-columns:1fr}.item .thumb{max-width:220px}}
+.thumb{width:100%;border-radius:8px;border:1px solid var(--line);display:block;background:#000}
+.item .top{display:grid;grid-template-columns:1fr 104px auto;gap:8px;align-items:end;margin-bottom:10px}
+@media (max-width:520px){.item .top{grid-template-columns:1fr 90px}.item .top button{grid-column:1/-1}}
+.tag{display:inline-block;font-size:12px;color:var(--accent2);background:#16241e;border:1px solid #24382f;border-radius:999px;padding:1px 9px;margin-right:6px}
+.range{font-size:12.5px;color:var(--dim)}
+.qrow{display:flex;align-items:baseline;gap:10px;margin:10px 0 6px}
+.qrow .q{font-size:30px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--accent2)}
+.qrow .ql{font-size:13px;color:var(--dim)}
+.meter{position:relative;height:10px;border-radius:999px;background:#232a2b;overflow:hidden}
+.meter i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#2f6b54,var(--accent2));border-radius:999px}
+.scale{display:flex;justify-content:space-between;font-size:11.5px;color:var(--dim);margin-top:3px;font-variant-numeric:tabular-nums}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px;margin-top:12px}
+.stat{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.stat b{display:block;font-size:16px;font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--dim)}
+.stat.est span::after{content:" *";color:var(--warn)}
+.warnmsg{color:var(--warn);font-size:13px;margin-top:8px}
+.empty{border:1px dashed var(--line);border-radius:var(--radius);padding:30px;text-align:center;color:var(--dim)}
+details{margin-top:26px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:4px 16px}
+summary{cursor:pointer;padding:10px 0;font-weight:700}
+details p,details li{color:#c4cdca;font-size:14px}
+details code{background:#232a2b;padding:1px 6px;border-radius:5px;font-size:13px}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0 14px}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+th{color:var(--dim);font-weight:600}
+footer{margin-top:26px;color:var(--dim);font-size:12.5px}
+</style>
+</head>
+<body>
+<aside class="promo" aria-label="홍보">
+  <strong>감정보석, 연성석 구매합니다.</strong>
+  <span>지옥행 816-5356 연락 또는 메시지 부탁드립니다.</span>
+</aside>
+<div class="wrap">
+  <header>
+    <h1>옷 연성 옵션 <span>계산기</span></h1>
+    <p>스크린샷을 올리거나 옵션과 수치를 입력하면 품질과 나올 확률을 계산합니다.</p>
+  </header>
+
+  <section class="inputs">
+    <div class="card">
+      <h2>스크린샷으로 등록</h2>
+      <div class="drop" id="drop" tabindex="0" role="button" aria-label="스크린샷 올리기">
+        <strong>아이템 정보 창 캡처를 여기에 놓으세요</strong>
+        <span>클릭해서 파일 선택 · <kbd>Ctrl</kbd>+<kbd>V</kbd> 로 붙여넣기 · 여러 장 가능</span>
+        <small>옵션 글자가 보이게 정보 창만 잘라낸 캡처가 가장 잘 읽힙니다. 이미지는 서버로 보내지 않고 이 브라우저 안에서만 처리합니다.</small>
+      </div>
+      <input type="file" id="file" accept="image/*" multiple hidden>
+    </div>
+    <div class="card">
+      <h2>직접 입력</h2>
+      <div class="row">
+        <div><label for="opt">옵션</label><select id="opt"></select></div>
+        <div><label for="val">수치 (%)</label><input id="val" type="number" step="0.1" inputmode="decimal" placeholder="예: 6.7"></div>
+      </div>
+      <div class="hint" id="hint"></div>
+      <button class="primary" id="add">계산해서 추가</button>
+    </div>
+  </section>
+  <div id="status" role="status" aria-live="polite"></div>
+
+  <div class="bar">
+    <h2>계산 결과 <span id="count" class="range"></span></h2>
+    <div class="cost"><label for="cost" style="margin:0">리롤 1회</label><input id="cost" type="number" min="0" step="1" value="20">만원</div>
+    <select id="sort" aria-label="정렬">
+      <option value="added">등록순</option><option value="rare">희귀한 순</option><option value="quality">품질 높은 순</option><option value="group">직업별</option>
+    </select>
+    <button class="ghost" id="clear">전체 지우기</button>
+  </div>
+  <div id="list"></div>
+
+  <details>
+    <summary>계산 방식</summary>
+    <ul>
+      <li><b>품질</b> = (수치 − 최소) ÷ (최대 − 최소). 최소치면 0%, 최대치면 100%입니다. 감소형 옵션(−0.1 ~ −7% 등)은 크기로 계산합니다.</li>
+      <li><b>옵션 확률</b>은 게임 안 확률 정보에 표시된 값입니다. 한 번 뽑을 때 그 옵션이 나올 확률입니다.</li>
+      <li><b>이 품질 이상 확률</b>은 게임에 공개된 값이 아닙니다. 개인 뽑기 기록 130회에서 품질의 약 91.5%가 50% 미만, 나머지가 50% 이상에 고르게 나온 것을 바탕으로 한 <b>추정치</b>입니다(* 표시). 표본이 적어 고품질 구간일수록 오차가 큽니다.</li>
+      <li><b>1회당 확률</b> = 옵션 확률 × 이 품질 이상 확률. <b>평균 뽑기 수</b> = 1 ÷ 1회당 확률. <b>기대 비용</b> = 평균 뽑기 수 × 리롤 1회 비용.</li>
+    </ul>
+    <p>옵션 전체 확률표</p>
+    <div class="tablewrap"><table id="table"></table></div>
+  </details>
+  <footer>비공식 팬 계산기입니다. 확률표는 게임 내 표시 기준이며 게임 업데이트로 달라질 수 있습니다.</footer>
+</div>
+
+<script>
+/* ───────── 데이터: [직업, 옵션, 나올 확률(%), 최대치(%), 감소형?]  최소치는 모두 0.1 ───────── */
+const RAW = [
+ ["광부","곡괭이질 시간 감소",1.1628,4],["광부","정타 +3 확률",1.1628,20],["광부","노다지 확률 증가",1.1628,30],
+ ["광부","광석 하나 더 확률",1.1628,2],["광부","주괴 하나 더 확률",1.1628,3],["광부","제련 시간 감소",1.1628,10],
+ ["약초꾼","캐는 시간 감소",1.1628,15],["약초꾼","2개짜리 흙더미 확률",1.1628,6],["약초꾼","약초 하나 더 확률",1.1628,2],
+ ["약초꾼","산삼 한 뿌리 더 확률",1.1628,13],["약초꾼","귀한 약초 확률",1.1628,6],["약초꾼","산삼 확률 증가",1.1628,15],
+ ["나무꾼","한 방 확률",0.99668,7],["나무꾼","피해 +1 확률",0.99668,20],["나무꾼","통나무 끌기 시간 감소",0.99668,7],
+ ["나무꾼","나무 하나 더 확률",0.99668,2],["나무꾼","섬유, 고무, 과일 확률",0.99668,9],["나무꾼","고목 확률",0.99668,1],
+ ["나무꾼","큰 나무 확률",0.99668,10],
+ ["낚시꾼","대물 확률 증가",1.1628,15],["낚시꾼","초대물 확률",1.1628,7],["낚시꾼","좋은 물고기 확률 증가",1.1628,15],
+ ["낚시꾼","입질 대기 시간 감소",1.1628,6],["낚시꾼","물고기 한 마리 더 확률",1.1628,2],["낚시꾼","미끼 아낄 확률",1.1628,16],
+ ["농사꾼","농사 동작 시간 감소",1.3953,10],["농사꾼","가꾸기 뜰 확률",1.3953,7,true],["농사꾼","작물 하나 더 확률",1.3953,2],
+ ["농사꾼","대풍 확률",1.3953,2],["농사꾼","왕호박 씨앗 확률 증가",1.3953,25],
+ ["건설","기술 확인 뜰 확률",2.3256,3,true],["건설","시공 시간 감소",2.3256,5],["건설","건설 보수 증가",2.3256,3],
+ ["환경미화","봉투 꺼내기, 싣기 시간 감소",1.3953,10],["환경미화","던지기 힘 차는 시간 감소",1.3953,12],
+ ["환경미화","환경미화 보수 증가",1.3953,2],["환경미화","재료 확률",1.3953,9],["환경미화","재료 하나 더 확률",1.3953,20],
+ ["물류","택배 보수 증가",1.7442,3],["물류","트럭 보수 증가",1.7442,3],["물류","포장 보수 증가",1.7442,3],["물류","물류 보수 증가",1.7442,2],
+ ["세차","물통 최대량 증가",0.87209,15],["세차","물 채우는 시간 감소",0.87209,16],["세차","분사 물 사용량 감소",0.87209,10],
+ ["세차","닦는 범위 증가",0.87209,2],["세차","깔끔 수당 확률",0.87209,10],["세차","깔끔 수당",0.87209,6],
+ ["세차","세차 보수 증가",0.87209,2],["세차","기여 보너스",0.87209,6],
+ ["요리 알바","일품 확률",1.7442,2],["요리 알바","일품 하나 더 확률",1.7442,20],["요리 알바","조리 시간 감소",1.7442,2],
+ ["요리 알바","요리 알바 보수 증가",1.7442,2],
+ ["털이","소음 감소",3.4884,10],["털이","집 안 뒤지기 시간 감소",3.4884,8],["털이","우편함 털이 시간 감소",6.9767,14],
+ ["한탕","폐차 수당 증가",3.4884,3],["한탕","폐차 재료 하나 더 확률",3.4884,20],["한탕","드릴 시간 감소",6.9767,8],
+ ["생활","기력 회복량 증가",0.77519,8],["생활","달릴 수 있는 시간 증가",0.77519,6],["생활","달리는 속도 증가",0.77519,2]
+];
+const OPTIONS = {};
+RAW.forEach((r, i) => { OPTIONS[r[1]] = {job: r[0], name: r[1], prob: r[2], lo: 0.1, hi: r[3], neg: !!r[4], idx: i}; });
+const NAMES = RAW.map(r => r[1]);
+
+/* ───────── 계산 ───────── */
+function quality(name, value) {
+  const o = OPTIONS[name];
+  if (!o || value == null || isNaN(value)) return null;
+  return (Math.abs(value) - o.lo) / (o.hi - o.lo);
+}
+// 개인 기록 130회 기준 추정: 약 91.5%가 품질 50% 미만, 8.5%가 50% 이상에 고르게 분포
+function pQualityAtLeast(q) {
+  q = Math.min(Math.max(q, 0), 1);
+  const p = q < 0.5 ? 0.085 + 0.915 * (0.5 - q) / 0.5 : 0.085 * (1 - q) / 0.5;
+  return Math.max(p, 0.004);
+}
+function calc(name, value, rerollCost) {
+  const o = OPTIONS[name], q = quality(name, value);
+  if (q == null) return null;
+  const pq = pQualityAtLeast(q), per = o.prob / 100 * pq;
+  return {q, pOpt: o.prob / 100, pq, per, pulls: 1 / per, cost: rerollCost / per, inRange: q >= -1e-9 && q <= 1 + 1e-9};
+}
+
+/* ───────── 글자 인식 결과 해석 ───────── */
+const PCT = /([+\-–−]?)\s*(\d+(?:[.,]\d+)?)\s*%/g;
+const norm = s => s.replace(/[^0-9A-Za-z가-힣]/g, "");
+const NORM_NAMES = NAMES.map(n => [n, norm(n)]);
+function lcs(a, b) {
+  let prev = new Array(b.length + 1).fill(0);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [0];
+    for (let j = 1; j <= b.length; j++) cur[j] = a[i - 1] === b[j - 1] ? prev[j - 1] + 1 : Math.max(prev[j], cur[j - 1]);
+    prev = cur;
+  }
+  return prev[b.length];
+}
+function matchOption(line) {
+  const t = norm(line.replace(PCT, ""));
+  if (t.length < 3) return [null, 0];
+  let best = null, score = 0;
+  for (const [name, nn] of NORM_NAMES) {
+    let s = 2 * lcs(t, nn) / (t.length + nn.length);
+    if (t.includes(nn)) s = Math.max(s, 0.9 + 0.1 * nn.length / t.length);
+    if (s > score) { best = name; score = s; }
+  }
+  return [best, score];
+}
+function parseLines(lines) {
+  lines = lines.map(l => l.trim()).filter(Boolean);
+  const cands = lines.concat(lines.slice(0, -1).map((l, i) => l + " " + lines[i + 1]));
+  let best = null, score = 0, bi = -1;
+  cands.forEach((ln, i) => { const [n, s] = matchOption(ln); if (s > score + 1e-9) { best = n; score = s; bi = i; } });
+  if (score < 0.62) best = null;
+  let value = null;
+  const order = (bi >= 0 ? [cands[bi]] : []).concat(lines.slice().reverse());
+  for (const ln of order) {
+    const m = [...ln.matchAll(PCT)];
+    if (m.length) { value = parseFloat(m[m.length - 1][2].replace(",", ".")); break; }
+  }
+  if (value != null && best) value = fixValue(best, value);
+  return {option: best, value};
+}
+
+// 범위를 벗어난 수치 보정: "+9%"의 +를 숫자로 읽거나(99, 49) 소수점을 놓친(67) 경우
+function fixValue(name, v) {
+  const o = OPTIONS[name], ok = x => x >= o.lo - 1e-9 && x <= o.hi + 1e-9;
+  v = Math.abs(v);
+  if (!ok(v)) {
+    const plus = !o.neg && (/확률$/.test(name) || name === "깔끔 수당" || name === "기여 보너스");
+    const cands = [];
+    let t = String(v);
+    if (plus || o.neg) while (t.length > 1 && t[1] !== ".") { t = t.slice(1); cands.push(parseFloat(t)); }
+    cands.push(v / 10, v / 100);
+    const f = cands.find(x => !isNaN(x) && ok(x));
+    if (f != null) v = +f.toFixed(2);
+  }
+  return o.neg ? -v : v;
+}
+
+/* ───────── 표시 형식 ───────── */
+const num = v => (+v.toFixed(2)).toString();
+const pct = (p, d) => (p * 100).toFixed(d == null ? (p < 0.001 ? 3 : p < 0.01 ? 2 : 1) : d) + "%";
+function money(man) {              // 만원 단위
+  man = Math.round(man);
+  if (man >= 10000) { const e = Math.floor(man / 10000), r = Math.round((man % 10000) / 100) * 100;
+    return e + "억" + (r ? " " + r.toLocaleString("ko-KR") + "만" : "") + "원"; }
+  return man.toLocaleString("ko-KR") + "만원";
+}
+
+/* ═════════ 화면 ═════════ */
+if (typeof document !== "undefined") (function () {
+  const $ = id => document.getElementById(id);
+  const KEY = "option-calc-v1";
+  let items = [], seq = 1;
+  const thumbs = {};                           // id -> dataURL (저장하지 않음)
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY) || "{}");
+    if (Array.isArray(d.items)) items = d.items.filter(i => !i.option || OPTIONS[i.option]);
+    if (d.cost >= 0) $("cost").value = d.cost;
+    if (d.sort) $("sort").value = d.sort;
+    seq = items.reduce((m, i) => Math.max(m, i.id), 0) + 1;
+  } catch (e) {}
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({items, cost: +$("cost").value, sort: $("sort").value})); } catch (e) {} };
+  const status = (t, err) => { $("status").textContent = t || ""; $("status").className = err ? "err" : ""; };
+
+  function optionSelect(sel, withBlank) {
+    sel.innerHTML = "";
+    if (withBlank) sel.add(new Option("옵션을 선택하세요", ""));
+    let og = null;
+    RAW.forEach(r => {
+      if (!og || og.label !== r[0]) { og = document.createElement("optgroup"); og.label = r[0]; sel.appendChild(og); }
+      og.appendChild(new Option(r[1], r[1]));
+    });
+  }
+  optionSelect($("opt"), true);
+  const rangeText = o => (o.neg ? "−" : "") + o.lo + " ~ " + (o.neg ? "−" : "") + o.hi + "%";
+  $("opt").addEventListener("change", () => {
+    const o = OPTIONS[$("opt").value];
+    $("hint").textContent = o ? `${o.job} · 범위 ${rangeText(o)} · 옵션 확률 ${o.prob}%` : "";
+  });
+  function addManual() {
+    const name = $("opt").value, v = parseFloat($("val").value);
+    if (!name) return status("옵션을 먼저 선택하세요.", true);
+    if (isNaN(v)) return status("수치를 입력하세요.", true);
+    items.push({id: seq++, option: name, value: OPTIONS[name].neg ? -Math.abs(v) : v});
+    $("val").value = ""; status(`추가했습니다: ${name} ${num(v)}%`); render(); save();
+  }
+  $("add").addEventListener("click", addManual);
+  $("val").addEventListener("keydown", e => { if (e.key === "Enter") addManual(); });
+
+  function statBox(label, value, est) {
+    const d = document.createElement("div"); d.className = "stat" + (est ? " est" : "");
+    const b = document.createElement("b"); b.textContent = value;
+    const s = document.createElement("span"); s.textContent = label;
+    d.append(b, s); return d;
+  }
+  function sorted() {
+    const cost = +$("cost").value || 0, mode = $("sort").value, arr = items.slice();
+    const c = i => calc(i.option, i.value, cost);
+    if (mode === "rare") arr.sort((a, b) => (c(b) ? c(b).pulls : -1) - (c(a) ? c(a).pulls : -1));
+    else if (mode === "quality") arr.sort((a, b) => (c(b) ? c(b).q : -1) - (c(a) ? c(a).q : -1));
+    else if (mode === "group") arr.sort((a, b) => (OPTIONS[a.option] ? OPTIONS[a.option].idx : -1) - (OPTIONS[b.option] ? OPTIONS[b.option].idx : -1) || Math.abs(b.value || 0) - Math.abs(a.value || 0));
+    else arr.sort((a, b) => b.id - a.id);
+    return arr;
+  }
+  function render() {
+    const list = $("list"), cost = +$("cost").value || 0;
+    list.innerHTML = "";
+    $("count").textContent = items.length ? `${items.length}개` : "";
+    if (!items.length) {
+      const e = document.createElement("div"); e.className = "empty";
+      e.textContent = "아직 등록한 옵션이 없습니다. 위에서 스크린샷을 올리거나 옵션과 수치를 입력해 보세요.";
+      list.appendChild(e); return;
+    }
+    sorted().forEach(it => list.appendChild(card(it, cost)));
+  }
+  function card(it, cost) {
+    const o = OPTIONS[it.option], r = o ? calc(it.option, it.value, cost) : null;
+    const el = document.createElement("article"); el.className = "item" + (thumbs[it.id] ? "" : " noimg");
+    if (thumbs[it.id]) { const im = document.createElement("img"); im.className = "thumb"; im.src = thumbs[it.id]; im.alt = "등록한 스크린샷"; el.appendChild(im); }
+    const body = document.createElement("div"); el.appendChild(body);
+
+    const top = document.createElement("div"); top.className = "top";
+    const w1 = document.createElement("div"), w2 = document.createElement("div");
+    const l1 = document.createElement("label"); l1.textContent = "옵션";
+    const sel = document.createElement("select"); optionSelect(sel, !o); sel.value = it.option || "";
+    const l2 = document.createElement("label"); l2.textContent = "수치 (%)";
+    const inp = document.createElement("input"); inp.type = "number"; inp.step = "0.1"; inp.value = it.value == null ? "" : num(Math.abs(it.value));
+    l1.htmlFor = sel.id = "o" + it.id; l2.htmlFor = inp.id = "v" + it.id;
+    w1.append(l1, sel); w2.append(l2, inp);
+    const del = document.createElement("button"); del.className = "ghost"; del.textContent = "삭제";
+    top.append(w1, w2, del); body.appendChild(top);
+    sel.addEventListener("change", () => { it.option = sel.value || null; fix(it); render(); save(); });
+    inp.addEventListener("change", () => { const v = parseFloat(inp.value); it.value = isNaN(v) ? null : v; fix(it); render(); save(); });
+    del.addEventListener("click", () => { items = items.filter(x => x !== it); delete thumbs[it.id]; render(); save(); });
+
+    if (!o) { const w = document.createElement("div"); w.className = "warnmsg"; w.textContent = "옵션을 읽지 못했습니다. 위 목록에서 직접 골라 주세요."; body.appendChild(w); return el; }
+    const info = document.createElement("div");
+    const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = o.job;
+    const rg = document.createElement("span"); rg.className = "range"; rg.textContent = `범위 ${rangeText(o)}`;
+    info.append(tag, rg); body.appendChild(info);
+    if (!r) { const w = document.createElement("div"); w.className = "warnmsg"; w.textContent = "수치를 읽지 못했습니다. 수치를 입력해 주세요."; body.appendChild(w); return el; }
+
+    const qrow = document.createElement("div"); qrow.className = "qrow";
+    const q = document.createElement("span"); q.className = "q"; q.textContent = (r.q * 100).toFixed(1) + "%";
+    const ql = document.createElement("span"); ql.className = "ql"; ql.textContent = "품질";
+    qrow.append(q, ql); body.appendChild(qrow);
+    const meter = document.createElement("div"); meter.className = "meter";
+    const fill = document.createElement("i"); fill.style.width = Math.min(Math.max(r.q, 0), 1) * 100 + "%"; meter.appendChild(fill);
+    const scale = document.createElement("div"); scale.className = "scale";
+    const s1 = document.createElement("span"); s1.textContent = "최소 " + (o.neg ? "−" : "") + o.lo + "%";
+    const s2 = document.createElement("span"); s2.textContent = "최대 " + (o.neg ? "−" : "") + o.hi + "%";
+    scale.append(s1, s2); body.append(meter, scale);
+
+    const stats = document.createElement("div"); stats.className = "stats";
+    stats.append(
+      statBox("옵션 확률", pct(r.pOpt, 2)),
+      statBox("이 품질 이상 확률", pct(r.pq), true),
+      statBox("1회당 확률", pct(r.per), true),
+      statBox("평균 뽑기 수", Math.round(r.pulls).toLocaleString("ko-KR") + "회", true),
+      statBox("기대 비용", money(r.cost), true));
+    body.appendChild(stats);
+    if (!r.inRange) { const w = document.createElement("div"); w.className = "warnmsg"; w.textContent = `수치가 이 옵션의 범위(${rangeText(o)})를 벗어납니다. 옵션이나 수치를 확인해 주세요.`; body.appendChild(w); }
+    return el;
+  }
+  function fix(it) { const o = OPTIONS[it.option]; if (o && it.value != null) it.value = o.neg ? -Math.abs(it.value) : Math.abs(it.value); }
+
+  $("cost").addEventListener("input", () => { render(); save(); });
+  $("sort").addEventListener("change", () => { render(); save(); });
+  $("clear").addEventListener("click", () => { if (items.length && confirm(`등록한 ${items.length}개를 모두 지울까요?`)) { items = []; render(); save(); status(""); } });
+
+  /* ── 확률표 ── */
+  (function () {
+    const t = $("table");
+    const head = t.insertRow(); ["직업", "옵션", "옵션 확률", "범위"].forEach((h, i) => { const th = document.createElement("th"); th.textContent = h; if (i === 2) th.className = "n"; head.appendChild(th); });
+    RAW.forEach(r => { const o = OPTIONS[r[1]], tr = t.insertRow();
+      [o.job, o.name, o.prob + "%", rangeText(o)].forEach((v, i) => { const td = tr.insertCell(); td.textContent = v; if (i === 2) td.className = "n"; }); });
+  })();
+
+  /* ── 스크린샷 인식 (Tesseract.js, 브라우저 안에서 처리) ── */
+  let workerP = null;
+  function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("load")); document.head.appendChild(s); }); }
+  function getWorker() {
+    if (!workerP) workerP = (async () => {
+      if (!window.Tesseract) await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js");
+      const w = await Tesseract.createWorker("kor");
+      await w.setParameters({tessedit_pageseg_mode: "6"});
+      return w;
+    })().catch(e => { workerP = null; throw e; });
+    return workerP;
+  }
+  function loadImage(file) { return new Promise((ok, no) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => { URL.revokeObjectURL(u); ok(im); }; im.onerror = no; im.src = u; }); }
+  function variant(img, mode) {          // 인식률을 높이려고 크기를 키우고, 밝기를 뒤집거나 옵션 줄 부근만 잘라 다시 읽음
+    const big = Math.max(img.width, img.height), k = Math.min(mode === "rgb" ? 2 : 3, 3200 / big);
+    const sy = mode === "band" ? img.height * 0.45 : 0, sh = mode === "band" ? img.height * 0.4 : img.height;
+    const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(sh * k);
+    const g = c.getContext("2d"); g.imageSmoothingQuality = "high";
+    if (mode !== "rgb") g.filter = "grayscale(1) invert(1) contrast(1.6)";
+    g.drawImage(img, 0, sy, img.width, sh, 0, 0, c.width, c.height);
+    return c;
+  }
+  function thumbOf(img) { const k = Math.min(1, 320 / img.width), c = document.createElement("canvas"); c.width = img.width * k; c.height = img.height * k; c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); return c.toDataURL("image/jpeg", 0.85); }
+  let queue = Promise.resolve();
+  function handleFiles(files) {
+    const imgs = [...files].filter(f => f.type.startsWith("image/"));
+    if (!imgs.length) return;
+    imgs.forEach((f, n) => { queue = queue.then(() => readOne(f, n + 1, imgs.length)); });
+  }
+  async function readOne(file, n, total) {
+    let img;
+    try { img = await loadImage(file); } catch (e) { return status("이미지를 열 수 없습니다.", true); }
+    const it = {id: seq++, option: null, value: null}; thumbs[it.id] = thumbOf(img);
+    try {
+      status(`글자를 읽는 중… (${n}/${total}) 처음에는 인식 데이터를 내려받느라 조금 걸립니다.`);
+      const w = await getWorker();
+      for (const mode of ["rgb", "inv", "band"]) {
+        const {data} = await w.recognize(variant(img, mode));
+        const r = parseLines(data.text.split("\n"));
+        it.option = it.option || r.option; if (it.value == null) it.value = r.value;
+        if (it.option && it.value != null) break;
+      }
+      fix(it);
+      status(it.option && it.value != null ? `읽었습니다: ${it.option} ${num(Math.abs(it.value))}% — 캡처와 맞는지 확인해 주세요.` : "일부를 읽지 못했습니다. 아래 카드에서 옵션과 수치를 직접 고쳐 주세요.", !(it.option && it.value != null));
+    } catch (e) {
+      status("글자 인식 기능을 불러오지 못했습니다. 아래 카드에서 옵션과 수치를 직접 입력해 주세요.", true);
+    }
+    items.push(it); render(); save();
+  }
+  const drop = $("drop"), file = $("file");
+  drop.addEventListener("click", () => file.click());
+  drop.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); file.click(); } });
+  file.addEventListener("change", () => { handleFiles(file.files); file.value = ""; });
+  ["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+  drop.addEventListener("drop", e => handleFiles(e.dataTransfer.files));
+  document.addEventListener("paste", e => { const fs = [...(e.clipboardData ? e.clipboardData.files : [])]; if (fs.length) { e.preventDefault(); handleFiles(fs); } });
+
+  render();
+})();
+if (typeof module !== "undefined") module.exports = {OPTIONS, NAMES, quality, pQualityAtLeast, calc, parseLines, matchOption, money, pct};
+</script>
+</body>
+</html>
