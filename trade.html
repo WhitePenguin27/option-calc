@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-700.css">
 <script src="theme.js?v=cdc083d3"></script>
-<link rel="stylesheet" href="style.css?v=139e7405">
+<link rel="stylesheet" href="style.css?v=f1d4db27">
 </head>
 <body>
 <aside class="promo" aria-label="홍보">
@@ -102,7 +102,42 @@
   }
 
   /* ───────── 판매글 올리기 ───────── */
-  let drafts = [], reading = Promise.resolve(), pw, nick;
+  let drafts = [], reading = Promise.resolve(), pw, nick, contact;
+  const VIA = {discord: "디스코드", phone: "인게임 전화"};
+  let radioNo = 0;
+  // 등록과 관리가 함께 쓰는 연락 설정. c: {phone, phone_show, notify, via: []}, linked: 디스코드로 올리는(올린) 글인지
+  function contactForm(c, linked) {
+    const g = mk("fieldset", "contact"), phone = input({maxLength: 15, inputMode: "tel", placeholder: "123-4567", autocomplete: "off", value: c.phone || ""});
+    const pick = (type, label, opts, on) => {
+      const f = mk("div", "field"), row = mk("div", "parts"), name = "c" + ++radioNo; f.setAttribute("role", "group"); f.setAttribute("aria-label", label);
+      const all = opts.map(([v, t]) => { const l = mk("label"), i = input({type, name, value: v, checked: on(v)}); i.className = ""; l.append(i, mk("span", "", t)); row.appendChild(l); return i; });
+      f.append(mk("span", "", label), row); return {f, get: () => all.filter(i => i.checked).map(i => i.value)};
+    };
+    const via = pick("checkbox", "거래방식 (둘 다 골라도 됩니다)", Object.entries(VIA), v => c.via.includes(v));
+    const show = pick("radio", "전화번호 공개", [["1", "노출"], ["", "미노출"]], v => !!v === !!c.phone_show);
+    const alarm = linked && pick("radio", "구매 요청 디스코드 알림", [["1", "알림"], ["", "미알림"]], v => !!v === !!c.notify);
+    const hint = mk("p", "dim"), tell = () => { hint.textContent = (show.get()[0] ? "전화번호가 판매글에 적혀 누구나 볼 수 있습니다." : "전화번호는 나만 보고 판매글에는 나오지 않습니다.") +
+      (!linked ? " 디스코드를 연동하고 올리면 구매 요청을 DM으로 받을 수 있습니다." : alarm.get()[0] ? "" : " 구매 요청은 DM으로 오지 않으니 글의 관리에서 확인해 주세요."); };
+    g.append(field("내 전화번호 (게임 안 번호)", phone), show.f, via.f); if (alarm) g.append(alarm.f); g.append(hint); g.addEventListener("change", tell); tell();
+    g.read = () => {
+      const r = {phone: phone.value.trim(), phone_show: !!show.get()[0], notify: alarm ? !!alarm.get()[0] : true, via: via.get()};
+      if (r.phone && !/^\d[\d-]{1,13}\d$/.test(r.phone)) throw new Error("전화번호는 숫자와 - 로만 적어 주세요.");
+      if (r.phone_show && !r.phone) throw new Error("노출할 전화번호를 적거나 미노출을 골라 주세요.");
+      if (!r.via.length) throw new Error("거래방식을 하나 이상 골라 주세요.");
+      return r;
+    };
+    return g;
+  }
+  // 지난번에 적은 번호와 고른 설정을 다음 글에 그대로 채운다
+  function lastContact() {
+    let s = {}; try { s = JSON.parse(store.get(localStorage, "trade-contact") || "{}") || {}; } catch (e) {}
+    return {phone: store.get(localStorage, "trade-phone") || (me && me.phone) || "", phone_show: !!s.phone_show, notify: s.notify !== false, via: Array.isArray(s.via) ? s.via : me ? ["discord", "phone"] : ["phone"]};
+  }
+  function keepContact(k, linked) {
+    let s = {}; try { s = JSON.parse(store.get(localStorage, "trade-contact") || "{}") || {}; } catch (e) {}
+    if (k.phone) store.set(localStorage, "trade-phone", k.phone);
+    store.set(localStorage, "trade-contact", JSON.stringify({phone_show: k.phone_show, notify: linked ? k.notify : s.notify, via: k.via}));
+  }
   const capture = captureBox(f => addFiles([f]));       // 화면 전체 캡처는 아이템 창만 잘라 올린다
   const composeNote = mk("p", "note"), draftBox = mk("div", "drafts"), send = btn("primary", "판매글 등록", () => run(send, composeNote, submit));
   composeNote.setAttribute("role", "status");
@@ -120,8 +155,8 @@
     nick = input({maxLength: 20, value: store.get(localStorage, "trade-nick") || (me ? me.name.slice(0, 20) : ""), autocomplete: "off"});
     id.appendChild(field("닉네임", nick));
     if (!me) { pw = input({type: "password", maxLength: 64, autocomplete: "new-password"}); id.appendChild(field("비밀번호 (수정하거나 지울 때 필요)", pw)); }
-    const foot = mk("div", "compose-foot"); foot.append(id, send);
-    box.append(drop, file, capture, btn("text", "캡처 없이 직접 입력", () => { drafts.push({option: null, value: null, price: null, name: "", part: null, gender: null, memo: ""}); showDrafts(); }), draftBox, foot, composeNote);
+    const foot = mk("div", "compose-foot"); foot.append(id, send); contact = contactForm(lastContact(), !!me);
+    box.append(drop, file, capture, btn("text", "캡처 없이 직접 입력", () => { drafts.push({option: null, value: null, price: null, name: "", part: null, gender: null, memo: ""}); showDrafts(); }), draftBox, contact, foot, composeNote);
     showDrafts();
   }
   function itemForm(d, changed) {                      // 등록과 수정이 함께 쓰는 입력 칸. 값은 d 에 바로 담긴다.
@@ -177,9 +212,10 @@
     drafts.forEach((d, i) => { const at = drafts.length > 1 ? `${i + 1}번째 아이템: ` : ""; if (!d.option) throw new Error(at + "옵션을 골라 주세요."); if (!d.part) throw new Error(at + "부위를 골라 주세요."); if (d.value == null) throw new Error(at + "수치를 입력해 주세요."); });
     if (!nick.value.trim()) throw new Error("닉네임을 입력해 주세요.");
     if (!me && pw.value.length < 4) throw new Error("비밀번호를 4자 이상으로 정해 주세요.");
-    const r = await api("POST", "/posts", {nick: nick.value, password: me ? undefined : pw.value, items: drafts.map(({option, value, price, name, part, gender, memo}) => ({option, value, price, name, part, gender, memo}))});
+    const k = contact.read();
+    const r = await api("POST", "/posts", {...k, nick: nick.value, password: me ? undefined : pw.value, items: drafts.map(({option, value, price, name, part, gender, memo}) => ({option, value, price, name, part, gender, memo}))});
     if (r.manage) setKey(r.post, r.manage);
-    store.set(localStorage, "trade-nick", nick.value.trim());
+    store.set(localStorage, "trade-nick", nick.value.trim()); keepContact(k, !!me);
     let lost = 0;
     for (const [i, d] of drafts.entries()) if (d.blob) try { await api("PUT", `/items/${r.items[i]}/image`, d.blob, r.manage); } catch (e) { lost++; }
     const n = drafts.length; drafts.forEach(d => d.url && URL.revokeObjectURL(d.url)); drafts = []; open(false);
@@ -211,12 +247,15 @@
     if (!it.discord || mine(it)) act.append(btn("text", it.requests ? `관리 (요청 ${it.requests})` : "관리", show("판매글 관리", () => managePanel(it, panel, el))));
     if (conf.admin && !mine(it)) act.append(btn("text admin", "관리자 수정·삭제", show("관리자 수정", () => managePanel(it, panel, el, true))));
     foot.append(price, who, act); body.append(head, q, meta); if (it.memo) body.appendChild(mk("p", "lot-memo", it.memo));
+    const ways = (it.via || "").split(",").filter(v => VIA[v]).map(v => VIA[v]);
+    if (ways.length || it.phone) { const w = mk("div", "lot-via"); if (ways.length) w.append(mk("span", "", "거래방식 "), mk("strong", "", ways.join(", "))); if (it.phone) { const p = mk("span", "", "전화 "); p.append(mk("strong", "", it.phone)); w.append(p); } body.append(w); }
     body.append(foot); box.appendChild(body); el.append(box, dlg); return el;
   }
   function buyPanel(it, panel) {
     const f = mk("form", "buy-form"), note = mk("p", "note"), b = mk("button", "btn primary", "구매 요청 보내기"); note.setAttribute("role", "status");
     const n = input({maxLength: 20, required: true, value: store.get(localStorage, "trade-nick") || ""}), p = input({maxLength: 15, required: true, inputMode: "tel", placeholder: "123-4567", value: store.get(localStorage, "trade-phone") || ""});
     const m = input({rows: 2, maxLength: 300, required: true, value: `${it.option} ${signed(it.option, it.value)}% 구매 원합니다.`});
+    if ((it.via || "").includes("discord")) f.append(mk("p", "dim full", "디스코드로 거래하려면 요청 문구에 내 디스코드 아이디를 적어 주세요."));
     f.append(field("내 닉네임", n), field("내 전화번호 (게임 안 번호)", p), field("요청 문구", m, "full"), mk("p", "dim full", "닉네임과 전화번호는 판매자에게만 보이고 30일 뒤 지워집니다. 실제 전화번호는 적지 마세요."), b, note);
     f.addEventListener("submit", e => { e.preventDefault(); run(b, note, async () => {
       const r = await api("POST", `/items/${it.id}/requests`, {nick: n.value, phone: p.value, message: m.value});
@@ -241,9 +280,15 @@
     const sold = btn("", it.sold ? "다시 판매" : "판매완료로 바꾸기", act(() => patch({sold: !it.sold}, it.sold ? "다시 판매 중으로 바꿨습니다." : "판매완료로 바꿨습니다.")));
     const del = btn("text", "삭제", function () { if (confirm(`"${it.option}" 판매글과 받은 구매 요청을 지울까요? 되돌릴 수 없습니다.`)) act(async () => { await api("DELETE", `/items/${it.id}`, null, keys[it.post]); el.remove(); say("판매글을 지웠습니다."); }).call(this); });
     row.append(save, sold, del);
-    if (owner) panel.append(mk("h4", "", "받은 구매 요청"), reqs);
+    const cbox = mk("div"); if (owner) panel.append(mk("h4", "", "받은 구매 요청"), reqs);
     if (asAdmin) panel.append(mk("p", "dim", `${it.nick} 님이 올린 글을 관리자로 수정합니다.`));
     panel.append(mk("h4", "", "판매글 수정"), itemForm(d), row, note);
+    if (owner) { panel.append(mk("h4", "", "연락 설정"), cbox);
+      api("GET", `/posts/${it.post}/contact`, null, keys[it.post]).then(k => {
+        const cf = contactForm({...k, via: k.via.split(",").filter(Boolean)}, !!it.discord), cn = mk("p", "note"); cn.setAttribute("role", "status");
+        const cs = btn("", "연락 설정 저장", () => run(cs, cn, async () => { const v = cf.read(); await api("PUT", `/posts/${it.post}/contact`, v, keys[it.post]); keepContact(v, !!it.discord); say("연락 설정을 저장했습니다."); load(); }));
+        const ca = mk("div", "manage-act"); ca.append(cs); if (k.items > 1) cbox.append(mk("p", "dim", `함께 올린 판매글 ${k.items}개에 모두 적용됩니다.`)); cbox.append(cf, ca, cn);
+      }).catch(e => { if (e.status !== 403) cbox.appendChild(mk("p", "note err", e.message)); }); }
     if (owner) api("GET", `/items/${it.id}/requests`, null, keys[it.post]).then(r => {
       if (!r.requests.length) return reqs.appendChild(mk("p", "dim", "아직 받은 구매 요청이 없습니다."));
       r.requests.forEach(q => { const e = mk("div", "req"), h = mk("div", "req-head"); h.append(mk("strong", "", q.nick), mk("strong", "phone", q.phone), mk("span", "", ago(q.created))); if (it.discord && !q.delivered) h.append(mk("span", "warn-text", "디스코드로 전달 못함")); e.append(h, mk("p", "", q.message)); reqs.appendChild(e); });

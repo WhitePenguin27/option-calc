@@ -82,13 +82,24 @@ async function managedItem(c, id, ownerOnly) {
   return item;
 }
 
+const isPhone = s => /^\d[\d-]{1,13}\d$/.test(s) || fail(400, "전화번호는 숫자와 - 로만 적어 주세요.");
+// 판매글의 연락 설정. 적지 않은 값은 번호 숨김, 알림 켬으로 본다
+function contactFields(b) {
+  const phone = text(b.phone, "전화번호", 15), via = b.via ?? [];
+  if (phone) isPhone(phone);
+  if (b.phone_show && !phone) fail(400, "노출할 전화번호를 적어 주세요.");
+  if (!Array.isArray(via) || via.some(v => !VIA.includes(v))) fail(400, "없는 거래방식입니다.");
+  return {phone: phone || null, phone_show: +!!b.phone_show, notify: +(b.notify !== false), via: VIA.filter(v => via.includes(v)).join()};
+}
+
 /* ───────── 기능 ───────── */
 const routes = [];
 const on = (method, path, fn) => routes.push([method, new RegExp("^/api" + path.replace(/:(\w+)/g, "(?<$1>[^/]+)") + "$"), fn]);
 
 on("GET", "/me", async c => {
   const u = await user(c), a = await admin(c);
-  return {discord: discord.ready(c.env), app: c.env.DISCORD_CLIENT_ID || null, user: u && {name: u.name, dm: !!u.dm_ok}, admin: a && {name: a.name}};
+  const last = u && await c.db.prepare("SELECT phone FROM posts WHERE discord_id = ? AND phone IS NOT NULL ORDER BY created DESC LIMIT 1").bind(u.discord_id).first();
+  return {discord: discord.ready(c.env), app: c.env.DISCORD_CLIENT_ID || null, user: u && {name: u.name, dm: !!u.dm_ok, phone: last?.phone || null}, admin: a && {name: a.name}};
 });
 on("POST", "/logout", async c => {
   const u = await user(c);
@@ -109,6 +120,7 @@ on("POST", "/me/test-dm", async c => {
 });
 
 /* 디스코드 연동. 결과는 주소 뒤 # 부분으로만 돌려줘 서버 기록에 남지 않는다. */
+const VIA = ["discord", "phone"];
 const PAGES = {trade: "trade.html", "admin-trade": "trade.html", "admin-tiers": "tiers.html"}, isAdminLogin = back => back.startsWith("admin-");
 on("GET", "/auth/discord", async c => {
   if (!discord.ready(c.env)) fail(503, "디스코드 연동이 아직 준비되지 않았습니다.");
@@ -184,7 +196,8 @@ on("GET", "/items", async c => {
   const from = `FROM items i JOIN posts p ON p.id = i.post_id LEFT JOIN tiers t ON t.option = i.option ${where.length ? "WHERE " + where.join(" AND ") : ""}`;
   const page = Math.min(Math.max(Math.floor(number("page") || 0), 0), 1000);
   const [rows, count] = await c.db.batch([
-    c.db.prepare(`SELECT i.id, i.post_id AS post, i.option, i.value, i.price, i.memo, i.name, i.gender, i.part, i.has_image AS image, i.sold, i.created, p.nick,
+    c.db.prepare(`SELECT i.id, i.post_id AS post, i.option, i.value, i.price, i.memo, i.name, i.gender, i.part, i.has_image AS image, i.sold, i.created, p.nick, p.via,
+      CASE WHEN p.phone_show = 1 AND i.sold = 0 THEN p.phone END AS phone,
       p.discord_id IS NOT NULL AS discord, t.tier, t.valid ${me ? ", p.discord_id IS ? AS own, CASE WHEN p.discord_id IS ? THEN (SELECT COUNT(*) FROM requests r WHERE r.item_id = i.id) END AS requests" : ""}
       ${from} ORDER BY i.sold, ${SORTS[Object.hasOwn(SORTS, p.get("sort")) ? p.get("sort") : "new"]} LIMIT ${PAGE} OFFSET ${page * PAGE}`).bind(...(me ? [me.discord_id, me.discord_id] : []), ...args),
     c.db.prepare(`SELECT COUNT(*) AS n ${from}`).bind(...args)]);
@@ -192,7 +205,7 @@ on("GET", "/items", async c => {
 });
 
 on("POST", "/posts", async c => {
-  const b = await body(c.req), u = await user(c), nick = text(b.nick, "닉네임", 20, true);
+  const b = await body(c.req), u = await user(c), nick = text(b.nick, "닉네임", 20, true), k = contactFields(b);
   if (!Array.isArray(b.items) || !b.items.length) fail(400, "판매할 아이템을 하나 이상 넣어 주세요.");
   if (b.items.length > MAX_ITEMS) fail(400, `한 번에 ${MAX_ITEMS}개까지 올릴 수 있습니다.`);
   const items = b.items.map(i => ({id: randomId(8), ...itemFields(i || {})}));
@@ -205,7 +218,8 @@ on("POST", "/posts", async c => {
   if (!u) hash = await hashPassword(c.env.SECRET, salt, b.password);
   const id = randomId(8);
   await c.db.batch([
-    c.db.prepare("INSERT INTO posts (id, nick, discord_id, pw_salt, pw_hash, created) VALUES (?, ?, ?, ?, ?, ?)").bind(id, nick, u ? u.discord_id : null, salt, hash, c.now),
+    c.db.prepare("INSERT INTO posts (id, nick, discord_id, pw_salt, pw_hash, created, phone, phone_show, notify, via) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(id, nick, u ? u.discord_id : null, salt, hash, c.now, k.phone, k.phone_show, k.notify, k.via),
     ...items.map(i => c.db.prepare("INSERT INTO items (id, post_id, option, job, value, quality, price, memo, name, gender, part, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .bind(i.id, id, i.option, i.job, i.value, i.quality, i.price, i.memo, i.name, i.gender, i.part, c.now))]);
   return {post: id, items: items.map(i => i.id), manage: u ? null : await manageToken(c, id)};
@@ -218,6 +232,22 @@ on("POST", "/posts/:id/unlock", async (c, {id}) => {
   if (post.discord_id) fail(403, "디스코드로 올린 글입니다. 올린 계정으로 연동하면 관리할 수 있습니다.");
   if (typeof b.password !== "string" || b.password.length > 64 || !sameText(post.pw_hash, await hashPassword(c.env.SECRET, post.pw_salt, b.password))) fail(403, "비밀번호가 맞지 않습니다.");
   return {manage: await manageToken(c, id)};
+});
+
+/* 연락 설정: 숨긴 번호가 들어 있어 올린 사람만 보고 고친다 (관리자도 못 봄) */
+const ownPost = async (c, id) => {
+  const post = await c.db.prepare("SELECT * FROM posts WHERE id = ?").bind(id).first() || fail(404, "이미 지워진 판매글입니다.");
+  await needManage(c, post, true); return post;
+};
+on("GET", "/posts/:id/contact", async (c, {id}) => {
+  const p = await ownPost(c, id), n = await c.db.prepare("SELECT COUNT(*) AS n FROM items WHERE post_id = ?").bind(id).first();
+  return {phone: p.phone, phone_show: p.phone_show, notify: p.notify, via: p.via, items: n.n};
+});
+on("PUT", "/posts/:id/contact", async (c, {id}) => {
+  await ownPost(c, id);
+  const k = contactFields(await body(c.req));
+  await c.db.prepare("UPDATE posts SET phone = ?, phone_show = ?, notify = ?, via = ? WHERE id = ?").bind(k.phone, k.phone_show, k.notify, k.via, id).run();
+  return k;
 });
 
 on("PATCH", "/items/:id", async (c, {id}) => {
@@ -261,15 +291,16 @@ on("GET", "/items/:id/image", async (c, {id}) => {
 /* 구매 요청 */
 on("POST", "/items/:id/requests", async (c, {id}) => {
   const b = await body(c.req), nick = text(b.nick, "닉네임", 20, true), phone = text(b.phone, "전화번호", 15, true), message = text(b.message, "요청 문구", 300, true);
-  if (!/^\d[\d-]{1,13}\d$/.test(phone)) fail(400, "전화번호는 숫자와 - 로만 적어 주세요.");
+  isPhone(phone);
   const item = await itemOf(c, id);
   if (item.sold) fail(409, "이미 판매가 끝난 아이템입니다.");
   await limit(c, "req", 10, 10 * MIN);
   await limit(c, "req:" + id, 3, HOUR);
-  const post = await c.db.prepare("SELECT discord_id FROM posts WHERE id = ?").bind(item.post_id).first(), rid = randomId(8);
+  const post = await c.db.prepare("SELECT discord_id, notify FROM posts WHERE id = ?").bind(item.post_id).first(), rid = randomId(8);
   await c.db.prepare("INSERT INTO requests (id, item_id, nick, phone, message, created) VALUES (?, ?, ?, ?, ?, ?)").bind(rid, id, nick, phone, message, c.now).run();
   let sent = false;
-  if (post.discord_id) {
+  if (post.discord_id && !post.notify) await c.db.prepare("UPDATE requests SET delivered = 2 WHERE id = ?").bind(rid).run();
+  else if (post.discord_id) {
     sent = await discord.dm(c.env, post.discord_id, discord.requestMessage(c.env, item, {nick, phone, message}));
     await c.db.batch([c.db.prepare("UPDATE requests SET delivered = ? WHERE id = ?").bind(+sent, rid),
       c.db.prepare("UPDATE users SET dm_ok = ? WHERE discord_id = ?").bind(+sent, post.discord_id)]);

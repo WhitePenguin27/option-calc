@@ -12,8 +12,10 @@ CREATE TABLE IF NOT EXISTS admin_sessions (
   hash TEXT PRIMARY KEY, discord_id TEXT NOT NULL, expires INTEGER NOT NULL
 );
 -- 판매글 하나에 아이템 여러 개. discord_id 가 있으면 디스코드로, 없으면 비밀번호로 관리
+-- phone_show: 1 이면 번호를 누구나 봄. notify: 0 이면 연동돼 있어도 DM 을 보내지 않음. via: 거래방식 (discord, phone 을 쉼표로)
 CREATE TABLE IF NOT EXISTS posts (
-  id TEXT PRIMARY KEY, nick TEXT NOT NULL, discord_id TEXT, pw_salt TEXT, pw_hash TEXT, created INTEGER NOT NULL
+  id TEXT PRIMARY KEY, nick TEXT NOT NULL, discord_id TEXT, pw_salt TEXT, pw_hash TEXT, created INTEGER NOT NULL,
+  phone TEXT, phone_show INTEGER NOT NULL DEFAULT 0, notify INTEGER NOT NULL DEFAULT 1, via TEXT NOT NULL DEFAULT ''
 );
 -- part: 머리, 상의, 하의, 신발, 곡괭이, 삽, 낚시대, 도끼. 도구의 quality 는 -1 (최대치를 몰라 계산하지 않음)
 CREATE TABLE IF NOT EXISTS items (
@@ -25,7 +27,7 @@ CREATE INDEX IF NOT EXISTS items_post ON items (post_id);
 CREATE TABLE IF NOT EXISTS images (item_id TEXT PRIMARY KEY, type TEXT NOT NULL, data BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS requests (
   id TEXT PRIMARY KEY, item_id TEXT NOT NULL, nick TEXT NOT NULL, phone TEXT NOT NULL, message TEXT NOT NULL,
-  delivered INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL
+  delivered INTEGER NOT NULL DEFAULT 0, /* 1 전달함, 0 전달 못함, 2 판매자가 알림을 끔 */ created INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS requests_item ON requests (item_id, created);
 CREATE TABLE IF NOT EXISTS rates (key TEXT PRIMARY KEY, n INTEGER NOT NULL, reset INTEGER NOT NULL);

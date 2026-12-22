@@ -37,7 +37,7 @@ try {
   ok("프로토타입 이름 옵션 거절", (await call("POST", "/posts", {nick: "x", password: "1234", items: [{...item, option: "constructor"}]})).s === 400);
   let l = await call("GET", "/items");
   ok("목록에 보임, 감소형은 음수", l.j.total === 2 && l.j.items.find(i => i.id === neg).value === -3);
-  ok("목록에 비밀 정보 없음", !/pw_|discord_id|phone/.test(JSON.stringify(l.j)));
+  ok("목록에 비밀 정보 없음", !/pw_|discord_id|notify|phone_show/.test(JSON.stringify(l.j)));
   ok("권한 없이 수정 거절", (await call("PATCH", "/items/" + a, {price: 1})).s === 403);
   ok("틀린 비밀번호 거절", (await call("POST", `/posts/${post.j.post}/unlock`, {password: "9999"})).s === 403);
   const un = await call("POST", `/posts/${post.j.post}/unlock`, {password: "1234"});
@@ -84,6 +84,19 @@ try {
   ok("내 판매글과 요청 수", (await call("GET", "/items?mine=1", null, seller)).j.items[0].requests === 1);
   ok("남의 글 수정 거절", (await call("PATCH", "/items/" + di, {sold: true}, blocked)).s === 403);
   ok("판매완료 처리와 숨김", (await call("PATCH", "/items/" + di, {sold: true}, seller)).j.sold === 1 && await find({nickless: 1}) === 3 && (await call("POST", `/items/${di}/requests`, buy)).s === 409);
+  // 연락 설정
+  const seen = async id => (await call("GET", "/items?id=" + id)).j.items[0], dmCount = async () => (await fetch(D + "/dms").then(r => r.json())).dms.length;
+  const cp = await call("POST", "/posts", {nick: "연락", items: [item], phone: "816-5356", phone_show: false, notify: false, via: ["phone", "discord"]}, seller), ci = cp.j.items[0], cu = `/posts/${cp.j.post}/contact`;
+  ok("숨긴 전화번호는 목록에 없음, 거래방식은 보임", !JSON.stringify(await seen(ci)).includes("816-5356") && (await seen(ci)).via === "discord,phone");
+  ok("전화번호로는 검색되지 않음", await find({q: "816-5356"}) === 0);
+  const before = await dmCount();
+  ok("알림을 끄면 연동돼 있어도 DM이 안 가고 요청은 남음", (await call("POST", `/items/${ci}/requests`, buy)).j.sent === false && await dmCount() === before && (await call("GET", `/items/${ci}/requests`, null, seller)).j.requests[0].delivered === 2);
+  ok("알림을 꺼도 DM 가능 상태는 그대로, 지난 번호를 기억", await call("GET", "/me", null, seller).then(r => r.j.user.dm === true && r.j.user.phone === "816-5356") && (await call("GET", "/me", null, blocked)).j.user.phone === null);
+  ok("연락 설정은 올린 사람만", (await call("GET", cu)).s === 403 && (await call("GET", cu, null, admin)).s === 403 && (await call("PUT", cu, {}, blocked)).s === 403 && (await call("GET", cu, null, seller)).j.phone === "816-5356");
+  ok("노출과 알림을 켜면 번호가 보이고 DM이 감", (await call("PUT", cu, {phone: "816-5356", phone_show: true, notify: true, via: ["phone"]}, seller)).s === 200 && (await seen(ci)).phone === "816-5356" && (await seen(ci)).via === "phone" && (await call("POST", `/items/${ci}/requests`, buy)).j.sent === true && await dmCount() === before + 1);
+  ok("판매완료 글은 번호를 숨김", (await call("PATCH", "/items/" + ci, {sold: true}, seller)).s === 200 && (await seen(ci)).phone === null);
+  ok("잘못된 연락 설정 거절", (await call("PUT", cu, {phone_show: true}, seller)).s === 400 && (await call("PUT", cu, {phone: "abc"}, seller)).s === 400 && (await call("PUT", cu, {via: ["mail"]}, seller)).s === 400);
+  await call("DELETE", "/items/" + ci, null, seller);
   // 티어
   const t = {option: "시공 시간 감소", tier: "S", valid: 1, comment: "좋음"};
   ok("관리자 아니면 티어 수정 거절", (await call("PUT", "/tiers", t)).s === 403 && (await call("PUT", "/tiers", t, seller)).s === 403);
