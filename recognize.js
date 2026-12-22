@@ -41,6 +41,7 @@ function parseLines(lines) {
 
 // 범위를 벗어난 수치 보정: "+9%"의 +를 숫자로 읽거나(99, 49) 소수점을 놓친(67) 경우
 function fixValue(name, v) {
+  if (OPTIONS[name].tool) return Math.abs(v);
   const o = OPTIONS[name], ok = x => x >= o.lo - 1e-9 && x <= o.hi + 1e-9;
   v = Math.abs(v);
   if (!ok(v)) {
@@ -128,7 +129,7 @@ async function readParts(img) {
   for (let i = segs.length - 1; i > 0; i--) if (segs[i].x - segs[i - 1].r > n * .3) { segs.splice(0, i); break; }      // 옵션 이름 글자의 색 번짐은 떨어져 있다
   if (segs.length < 2) return null;
   const x0 = segs[0].x, tall = Math.max(...segs.map(s => s.b - s.a + 1)), pct = segs.pop();
-  if (pct.r - pct.x < tall * .7) return null;                       // 마지막이 % 가 아니면(글자가 붙었거나 잘렸으면) 믿지 않는다
+  if (pct.r - pct.x < tall * .7) return null;                       // 마지막이 % 나 "번" 이 아니면(글자가 붙었거나 잘렸으면) 믿지 않는다
   if (segs.length > 1 && segs[0].b - segs[0].a + 1 < tall * .8 && segs[0].r - segs[0].x > tall * .3) segs.shift();
   const w = await getWorker(), line = async (cv, only, mode = "7") => {
     await w.setParameters({tessedit_pageseg_mode: mode, tessedit_char_whitelist: only || ""});
@@ -166,8 +167,16 @@ async function readParts(img) {
     const e = gender ? Math.min(...col[gender]) - 2 : lineEnd(a, b, white);
     if (e - l > n * .3) name = clean(await line(cut(l, y0, e - l, y1 - y0, INV)));
     if (over && name) {
-      const p = Math.round(f.head + n * .25), q = a - Math.round(n * .08), z = lineEnd(p, q, i => Math.max(d[i], d[i + 1], d[i + 2]) > 150);
-      if (z - l > n) { const t = clean(await line(cut(l, p, z - l, q - p, "grayscale(1) invert(1) contrast(2.2) brightness(1.25)"))); if (/[가-힣]{2}/.test(t)) name = t + " " + name; }
+      const p = Math.round(f.head + n * .25), q = a - Math.round(n * .08), tint = i => Math.max(d[i], d[i + 1], d[i + 2]) > 150, z = lineEnd(p, q, tint), SOFT = "grayscale(1) invert(1) contrast(2.2) brightness(1.25)";
+      if (z - l > n) {
+        let t = clean(await line(cut(l, p, z - l, q - p, SOFT)));
+        if (/^\d{4} /.test(t)) {                      // 연도는 6을 4로 읽는 일이 있어 숫자만 따로 한 번 더 읽는다
+          let p2 = p; while (p2 < q) { let m = 0; for (let x = l; x < z; x++) if (tint(px(x, p2))) m++; if (m >= n * .3) break; p2++; }      // 왼쪽 위 모서리 빗금을 건너뛴다
+          let s = null, e = l; for (let x = l, gap = 0; x < z; x++) { let hit = false; for (let y = p2; y <= q && !hit; y++) hit = tint(px(x, y)); if (hit) { s ??= x; e = x; gap = 0; } else if (s != null && ++gap >= Math.max(3, n * .1)) break; }
+          const top = Math.max(0, p2 - 2), x1 = Math.max(0, (s ?? l) - 2), yr = await line(cut(x1, top, e - x1 + 3, q - top, INV), "0123456789"); if (/^20\d\d$/.test(yr)) t = yr + t.slice(4);
+        }
+        if (/[가-힣]{2}/.test(t)) name = t + " " + name;
+      }
     }
     name = name.replace(/곡.이(?![가-힣])/, "곡괭이").slice(0, 40);      // "괭"은 자주 틀리는 글자
   }
@@ -181,7 +190,7 @@ async function readCapture(img) {
     out.option = p.option; out.name = p.name; out.part = guessPart(p.name); out.gender = p.gender || out.gender;
     if (p.option && p.value != null) { const o = OPTIONS[p.option]; if (p.value >= o.lo - 1e-9 && p.value <= maxOf(p.option, out.part) + 1e-9) { out.value = o.neg ? -p.value : p.value; out.unsure = false; return out; }
       // 옷의 최대치를 넘으면 이름을 못 읽은 도구일 수 있다. 옷 범위에 맞춰 고치지 않고 읽은 그대로 둔다
-      if (!out.part && p.value > o.hi && p.value <= 100) { out.value = o.neg ? -p.value : p.value; return out; } }
+      if (!out.part && !o.tool && p.value > o.hi && p.value <= 100) { out.value = o.neg ? -p.value : p.value; return out; } }
   }
   for (const mode of ["rgb", "inv", "band"]) {
     const lines = (await w.recognize(variant(img, mode))).data.text.split("\n").map(l => l.trim()).filter(Boolean), r = parseLines(lines);
@@ -191,7 +200,7 @@ async function readCapture(img) {
     if (out.option && !out.unsure) break;
   }
   out.part = guessPart(out.name);
-  if (isTool(out.part)) { out.unsure = true; return out; }            // 도구는 범위를 몰라 수치를 고치지 않고 확인만 부탁한다
+  if (isTool(out.part) || out.option && OPTIONS[out.option].tool) { out.unsure = true; return out; }            // 도구는 범위를 몰라 수치를 고치지 않고 확인만 부탁한다
   if (out.option && out.value != null) { const v = fixValue(out.option, out.value); if (Math.abs(v) !== Math.abs(out.value)) out.unsure = true; out.value = v;
     const o = OPTIONS[out.option], m = Math.abs(v); if (m < o.lo - 1e-9 || m > o.hi + 1e-9) { out.value = null; out.unsure = true; } }      // 나올 수 없는 수치는 비워 두고 직접 적게 한다
   return out;

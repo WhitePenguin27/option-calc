@@ -27,12 +27,17 @@ const RAW = [
 ];
 const OPTIONS = {};
 RAW.forEach((r, i) => { OPTIONS[r[1]] = {job: r[0], name: r[1], prob: r[2], lo: 0.1, hi: r[3], neg: !!r[4], idx: i}; });
-const NAMES = RAW.map(r => r[1]);
+// 도구에만 붙는 옵션. 나올 확률과 최대치를 몰라 위 표(확률 계산, 시뮬레이션)에는 넣지 않고, 티어 리스트와 거래 게시판에서만 쓴다
+const TOOL_ONLY = [{job: "광부", name: "바위마다 정타", unit: "번", lo: 1}];
+TOOL_ONLY.forEach(t => { OPTIONS[t.name] = {...t, prob: null, hi: null, neg: false, tool: true, idx: RAW.length}; });
+const unitOf = name => OPTIONS[name] && OPTIONS[name].unit || "%";
+// 화면에 보여 줄 전체 옵션 이름. 도구 전용은 같은 직업의 맨 뒤에 놓는다
+const NAMES = [...new Set(RAW.map(r => r[0]))].flatMap(j => [...RAW.filter(r => r[0] === j).map(r => r[1]), ...TOOL_ONLY.filter(t => t.job === j).map(t => t.name)]);
 
 /* ───────── 부위와 도구 ───────── */
 // 위 표의 최대치는 옷 기준이다. 도구는 더 높게 나올 수 있고 최대치를 아직 모르므로, 100%까지 받고 품질은 계산하지 않는다.
 const CLOTHES = ["머리", "상의", "하의", "신발"], TOOLS = ["곡괭이", "삽", "낚시대", "도끼"], PARTS = [...CLOTHES, ...TOOLS];
-const isTool = part => TOOLS.includes(part), maxOf = (name, part) => isTool(part) ? 100 : OPTIONS[name].hi;
+const isTool = part => TOOLS.includes(part), maxOf = (name, part) => isTool(part) || OPTIONS[name].tool ? 100 : OPTIONS[name].hi;
 const PART_WORDS = [["머리", /모자|뿔|비니|헬멧|머리띠|가발|베레|캡(?![가-힣])|햇(?![가-힣])|두건/g], ["신발", /부츠|슈즈|스니커즈|신발|운동화|런닝화|워커|구두|샌들|슬리퍼|로퍼|힐(?![가-힣])/g],
   ["하의", /하의|바지|슬림핏|팬츠|청바지|치마|스커트|레깅스|반바지|진(?![가-힣])/g], ["상의", /상의|셔츠|후드|코트|자켓|재킷|점퍼|패딩|니트|스웨터|조끼|가디건|블라우스|드레스|원피스|맨투맨|티(?![가-힣])/g],
   ["곡괭이", /곡괭이/g], ["낚시대", /낚[시싯]대/g], ["도끼", /도끼/g], ["삽", /삽(?![가-힣])/g]];
@@ -46,7 +51,7 @@ function guessPart(name) {
 /* ───────── 공용 계산 ───────── */
 function quality(name, value) {
   const o = OPTIONS[name];
-  if (!o || value == null || isNaN(value)) return null;
+  if (!o || o.tool || value == null || isNaN(value)) return null;
   return (Math.abs(value) - o.lo) / (o.hi - o.lo);
 }
 // 상위 절반(최대치의 절반 초과)에서 나온 수치인지
@@ -68,7 +73,7 @@ function buildModel(qs) {                          // 그래프용: 품질 1% �
   return {n, raw, d, tail, cut: 50};
 }
 function setStats(records) {
-  const rs = (records || []).filter(r => OPTIONS[r.o] && typeof r.v === "number" && typeof r.q === "number");
+  const rs = (records || []).filter(r => OPTIONS[r.o] && !OPTIONS[r.o].tool && typeof r.v === "number" && typeof r.q === "number");
   STAT_N = rs.length; STAT_HIGH = rs.filter(r => isHigh(r.o, r.v)).length;
   if (STAT_N) P_HIGH = Math.min(Math.max(STAT_HIGH, 0.5) / STAT_N, 0.99);
   QS = rs.map(r => r.q);
@@ -86,7 +91,7 @@ function pValueAtLeast(name, value) {
 const num = v => (+v.toFixed(2)).toString();
 const pct = (p, d) => (p * 100).toFixed(d == null ? (p < 0.001 ? 3 : p < 0.01 ? 2 : 1) : d) + "%";
 // 옵션의 수치 범위 글자: "0.1 ~ 8%", 감소형은 "−0.1 ~ −7%"
-const rangeText = o => (o.neg ? "−" : "") + o.lo + " ~ " + (o.neg ? "−" : "") + o.hi + "%";
+const rangeText = o => o.tool ? "도구 전용, 최대치 모름" : (o.neg ? "−" : "") + o.lo + " ~ " + (o.neg ? "−" : "") + o.hi + "%";
 function money(man) {              // 만원 단위
   man = Math.round(man);
   if (man >= 10000) { const e = Math.floor(man / 10000), r = Math.round((man % 10000) / 100) * 100;
@@ -132,4 +137,4 @@ function gaugeEl(name, value, mini) {
   g.append(zones, track, scale);
   return g;
 }
-if (typeof module !== "undefined") module.exports = {RAW, OPTIONS, NAMES, PARTS, isTool, maxOf, quality};      // 거래 게시판 서버(worker)가 같은 표를 씀
+if (typeof module !== "undefined") module.exports = {RAW, OPTIONS, NAMES, PARTS, isTool, maxOf, unitOf, quality};      // 거래 게시판 서버(worker)가 같은 표를 씀

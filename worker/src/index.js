@@ -3,7 +3,7 @@ import calc from "../../options.js";
 import * as discord from "./discord.js";
 import {hmac, sha256, sameText, randomId, hashPassword} from "./crypto.js";
 
-const {OPTIONS, PARTS, isTool, maxOf, quality} = calc;
+const {OPTIONS, PARTS, isTool, maxOf, unitOf, quality} = calc;
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const TIERS = ["S", "A", "B", "C", "D", "?"],      // "?" = 확인불가, null = 미정 (유효옵은 1 유효, 0 쓰레기, 2 확인불가, null 미정)
   PAGE = 36, MAX_ITEMS = 20, MAX_IMAGE = 200 * 1024, KEEP_REQUESTS = 30 * DAY;
@@ -21,9 +21,10 @@ function text(v, label, max, required) {
 function itemFields(b) {
   const o = Object.hasOwn(OPTIONS, b.option) ? OPTIONS[b.option] : fail(400, "옵션을 골라 주세요.");
   if (!PARTS.includes(b.part)) fail(400, "부위를 골라 주세요.");
+  if (o.tool && !isTool(b.part)) fail(400, `${o.name}은(는) 도구에만 붙는 옵션입니다. 부위를 도구로 골라 주세요.`);
   if (typeof b.value !== "number" || !isFinite(b.value)) fail(400, `${o.name}의 수치를 입력해 주세요.`);
   const abs = Math.round(Math.abs(b.value) * 100) / 100;
-  if (abs < o.lo - 1e-9 || abs > maxOf(o.name, b.part) + 1e-9) fail(400, `${o.name}의 수치는 ${o.lo} ~ ${maxOf(o.name, b.part)}% 사이여야 합니다.`);
+  if (abs < o.lo - 1e-9 || abs > maxOf(o.name, b.part) + 1e-9) fail(400, `${o.name}의 수치는 ${o.lo} ~ ${maxOf(o.name, b.part)}${unitOf(o.name)} 사이여야 합니다.`);
   let price = b.price == null || b.price === "" ? null : b.price;
   if (price !== null && !(Number.isInteger(price) && price > 0 && price <= 1e7)) fail(400, "가격은 만원 단위의 정수로 입력해 주세요.");
   return {option: o.name, job: o.job, value: o.neg ? -abs : abs, quality: isTool(b.part) ? -1 : quality(o.name, abs), part: b.part, price, memo: text(b.memo, "메모", 200),

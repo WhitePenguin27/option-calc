@@ -60,6 +60,8 @@ try {
   ok("도구는 최소 품질 검색에서 빠짐", await find({part: "곡괭이", minq: 1}) === 0);
   ok("도구를 옷으로 바꾸면 범위 검사", (await call("PATCH", "/items/" + ti, {part: "상의"}, TM)).s === 400 && (await call("PATCH", "/items/" + ti, {part: "상의", value: 3}, TM)).j.part === "상의");
   ok("100% 넘는 도구 거절", (await call("PATCH", "/items/" + ti, {part: "삽", value: 101}, TM)).s === 400);
+  const hit = {option: "바위마다 정타", value: 2, part: "곡괭이", name: "2026 크리스마스 곡괭이"};
+  ok("도구 전용 옵션은 도구에만", (await call("PATCH", "/items/" + ti, {...hit, part: "상의"}, TM)).s === 400 && (await call("PATCH", "/items/" + ti, hit, TM)).j.value === 2 && await find({job: "광부", q: "바위마다"}) === 1 && await find({q: "바위마다", minq: 0}) === 0);
   await call("DELETE", "/items/" + ti, null, TM);
   ok("특수문자 검색 안전", await find({q: "%' OR 1=1 --"}) === 0);
   // 구매 요청 (디스코드 아님)
@@ -79,6 +81,9 @@ try {
   ok("구매 요청 DM 전달", (await call("POST", `/items/${di}/requests`, buy)).j.sent === true);
   const m = (await fetch(D + "/dms").then(r => r.json())).dms.at(-1);
   ok("DM 내용과 멘션 차단", m.to === "1000002" && m.embeds[0].fields[0].value === "구매자" && m.embeds[0].fields[1].value === "123-4567" && m.embeds[0].description.includes("구매 원합니다") && m.allowed_mentions.parse.length === 0);
+  const hp = await call("POST", "/posts", {nick: "판매자", items: [hit]}, seller); await call("POST", `/items/${hp.j.items[0]}/requests`, buy);
+  ok("DM에 단위를 '번'으로 표시", (await fetch(D + "/dms").then(r => r.json())).dms.at(-1).content.endsWith("바위마다 정타 2번"));
+  await call("DELETE", "/items/" + hp.j.items[0], null, seller);
   const bp = await call("POST", "/posts", {nick: "차단", items: [item]}, blocked);
   ok("DM이 막히면 sent=false 로 저장", (await call("POST", `/items/${bp.j.items[0]}/requests`, buy)).j.sent === false && (await call("GET", `/items/${bp.j.items[0]}/requests`, null, blocked)).j.requests.length === 1);
   ok("내 판매글과 요청 수", (await call("GET", "/items?mine=1", null, seller)).j.items[0].requests === 1);

@@ -18,7 +18,7 @@ function select(options, value) { const s = mk("select", "ctl"); options.forEach
 function optionSelect(value, blank) {
   const s = mk("select", "ctl"); let og = null;
   if (blank) s.add(new Option(blank, ""));
-  RAW.forEach(r => { if (!og || og.label !== r[0]) { og = mk("optgroup"); og.label = r[0]; s.appendChild(og); } og.appendChild(new Option(r[1], r[1])); });
+  NAMES.forEach(n => { const j = OPTIONS[n].job; if (!og || og.label !== j) { og = mk("optgroup"); og.label = j; s.appendChild(og); } og.appendChild(new Option(n + (OPTIONS[n].tool ? " (도구)" : ""), n)); });
   s.value = value || ""; return s;
 }
 const JOBS = [...new Set(RAW.map(r => r[0]))];

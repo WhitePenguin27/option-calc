@@ -1,6 +1,7 @@
 /* 디스코드 연동. 연동하는 사람을 디스코드 서버에 참가시키지 않는다.
    대신 앱을 그 사람의 계정에 추가하고(integration_type=1) 봇이 DM을 보낸다.
    DM이 막히면 dm_ok=0 으로 남기고, 구매 요청은 글 관리에서 볼 수 있다. */
+import calc from "../../options.js";
 const base = env => env.DISCORD_BASE || "https://discord.com";      // DISCORD_BASE 는 test.mjs 의 가짜 디스코드용
 const UA = {"user-agent": "DiscordBot (https://discord.com, 1.0)"};
 export const ready = env => !!(env.DISCORD_CLIENT_ID && env.DISCORD_CLIENT_SECRET && env.DISCORD_BOT_TOKEN);
@@ -45,7 +46,7 @@ const esc = s => s.replace(/[\\*_~`|>#\[\]()<:@-]/g, "\\$&");
 export function requestMessage(env, item, r) {
   const price = item.price ? item.price.toLocaleString("ko-KR") + "만원" : "가격 협의";
   const cloth = [item.part, item.name, {m: "남", f: "여"}[item.gender]].filter(Boolean).join(", ");
-  return {content: `구매 요청이 왔습니다: ${item.option} ${Math.abs(item.value)}%`, embeds: [{
-    title: `${item.option} ${item.value}%${cloth ? ` (${cloth})` : ""}`, url: `${env.SITE_URL}trade.html?item=${item.id}`, description: esc(r.message), color: 0x5fd6a4,
+  return {content: `구매 요청이 왔습니다: ${item.option} ${Math.abs(item.value)}${calc.unitOf(item.option)}`, embeds: [{
+    title: `${item.option} ${item.value}${calc.unitOf(item.option)}${cloth ? ` (${cloth})` : ""}`, url: `${env.SITE_URL}trade.html?item=${item.id}`, description: esc(r.message), color: 0x5fd6a4,
     fields: [{name: "닉네임", value: esc(r.nick), inline: true}, {name: "전화번호", value: r.phone, inline: true}, {name: "올린 가격", value: price, inline: true}]}]};
 }

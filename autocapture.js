@@ -24,7 +24,7 @@ function findItemWindows(d, W, H) {
       for (let i = Math.round(n * .12); i < n * .8; i++) {
         const c = from + dir * i; if (c < 0 || c >= W) break;
         let sum = 0, m = 0; for (let y = top; y < end; y += 2, m++) sum += Math.min(60, lum(c, y) - lum(c - dir * k, y));
-        if (sum / m > best) { best = sum / m; bx = c; } else if (best > 12 && sum / m < best * .3) break;
+        if (sum / m > best) { best = sum / m; bx = c; } else if (best > 20 && sum / m < best * .3) break;
       }
       return bx;
     };
@@ -52,7 +52,7 @@ function findItemWindows(d, W, H) {
     if (b != null) {                                   // 이 선 아래가 고르게 까만 판이면 장착·버리기 칸이 더 있다
       let dark = 0, m = 0; const y = Math.round(b + n * .4); if (y < H) for (let c = Math.round(L + n * .2); c < L + (R - L) * .4; c++, m++) if (lum(c, y) < 18) dark++;
       let edge = 0; for (let i = 0; i < 5; i++) { const e = Math.round(b + n * (.3 + i * .15)); if (e < H && Math.max(lum(L, e), lum(Math.min(W - 1, L + 1), e)) - lum(L + k + 1, e) > 14) edge++; }
-      if (m && dark / m > .85 && edge >= 4) b = below(b + n * .5, b + n * 2.2) ?? b;
+      if (m && dark / m > .85 && edge >= 4) b = below(b + n * .5, b + n * 3.6) ?? b;
     }
     // 아이템 그림이 창 위로 조금 튀어나온다
     const l = Math.max(0, Math.round(L - n * .12)), r = Math.min(W, Math.round(R + n * .12) + 1);
@@ -63,8 +63,8 @@ function findItemWindows(d, W, H) {
     if (y < H && mint(at(x, y)) && (base(at(x + 3, y)) || base(at(x + 5, y)) || base(at(x + 8, y)))) { run[x]++; continue; }
     const n = run[x]; run[x] = 0;
     if (n < 16 || n > 200) continue;
-    const top = y - n, pad = Math.max(2, Math.round(n * .08)), w = Math.min(plate(x, top + pad), plate(x, y - 1 - pad));
-    if (w < n * 4 || w > n * 14 || found.some(f => Math.abs(f.bx - x) < n && Math.abs(f.top - top) < n) || !words(x, top, w, n)) continue;
+    const top = y - n, pad = Math.max(2, Math.round(n * .08)), ws = [plate(x, top + pad), plate(x, y - 1 - pad)], w = Math.max(...ws);      // "번"처럼 높은 글자가 한쪽 줄을 끊을 수 있어 긴 쪽을 쓴다
+    if (Math.min(...ws) < n * 4 || w > n * 14 || found.some(f => Math.abs(f.bx - x) < n && Math.abs(f.top - top) < n) || !words(x, top, w, n)) continue;
     found.push({...frame(x, top, w, n), bx: x, top, plate: w, n});
   }
   return found.sort((a, b) => b.plate - a.plate);
