@@ -105,9 +105,65 @@ function sureValue(lines, v) {
   const seen = lines.flatMap(l => [...l.matchAll(PCT)].map(m => m[2].replace(",", ".")));
   return seen.some(t => parseFloat(t) === Math.abs(v) && !/^\d+9$/.test(t));
 }
+/* 창의 위치를 알면 옵션 이름, 수치, 옷 이름을 따로 잘라 한 줄씩 읽는다. 창 전체를 읽는 것보다 훨씬 정확하다.
+   창 찾기는 autocapture.js 의 findItemWindows. 못 찾으면 null 을 돌려주고 readCapture 가 전체를 읽는다. */
+async function readParts(img) {
+  if (typeof findItemWindows === "undefined") return null;
+  const W = img.width, H = img.height, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d", {willReadFrequently: true}); g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, W, H).data, f = findItemWindows(d, W, H)[0]; if (!f) return null;
+  const n = f.n, px = (x, y) => (y * W + x) * 4, mint = i => d[i + 1] > 85 && d[i + 1] - d[i] > 38 && d[i + 1] - d[i + 2] > 8;
+  // 잘라서 글자 높이가 약 60픽셀이 되게 키우고 흰 바탕 검은 글자로
+  const cut = (x, y, w, h, filter, size = 110) => {
+    const k = Math.max(1, size / n), m = 24, o = document.createElement("canvas"), q = o.getContext("2d"); o.width = Math.round(w * k) + m * 2; o.height = Math.round(h * k) + m * 2;
+    q.fillStyle = "#fff"; q.fillRect(0, 0, o.width, o.height); q.imageSmoothingQuality = "high"; q.filter = filter; q.drawImage(c, x, y, w, h, m, m, w * k, h * k); return o;
+  };
+  const INV = "grayscale(1) invert(1) contrast(1.8) brightness(1.15)";
+  // 수치: 옵션 줄 오른쪽의 민트색 글자. 세로로 빈 칸마다 나눠 앞의 + 와 뒤의 % 를 뗀다
+  const y0 = f.top + 2, y1 = f.top + n - 2, segs = [];
+  for (let x = Math.round(f.bx + f.plate * .45), s = null; x < Math.min(W, f.bx + f.plate + 1); x++) {
+    let a = null, b = null; for (let y = y0; y < y1; y++) if (mint(px(x, y))) { a ??= y; b = y; }
+    if (a != null) { if (!s) segs.push(s = {x, r: x, a, b}); else { s.r = x; s.a = Math.min(s.a, a); s.b = Math.max(s.b, b); } } else s = null;
+  }
+  for (let i = segs.length - 1; i > 0; i--) if (segs[i].x - segs[i - 1].r > n * .3) { segs.splice(0, i); break; }      // 옵션 이름 글자의 색 번짐은 떨어져 있다
+  if (segs.length < 2) return null;
+  const x0 = segs[0].x, tall = Math.max(...segs.map(s => s.b - s.a + 1)), pct = segs.pop();
+  if (pct.r - pct.x < tall * .7) return null;                       // 마지막이 % 가 아니면(글자가 붙었거나 잘렸으면) 믿지 않는다
+  if (segs.length > 1 && segs[0].b - segs[0].a + 1 < tall * .8 && segs[0].r - segs[0].x > tall * .3) segs.shift();
+  const w = await getWorker(), line = async (cv, only, mode = "7") => {
+    await w.setParameters({tessedit_pageseg_mode: mode, tessedit_char_whitelist: only || ""});
+    try { return (await w.recognize(cv)).data.text.trim(); } finally { await w.setParameters({tessedit_pageseg_mode: "6", tessedit_char_whitelist: ""}); }
+  };
+  const vx = segs[0].x - 1, vw = segs[segs.length - 1].r - vx + 2, dot = segs.findIndex(s => s.b - s.a + 1 < tall * .4);
+  // 소수점 자리와 숫자 개수는 모양으로 안다. 읽은 것과 다르면 크기를 바꿔 다시 읽고, 끝내 다르면 비워 둔다
+  const digits = segs.length - (dot >= 0 ? 1 : 0); let value = null;
+  for (const [size, mode] of [[110, "7"], [70, "7"], [80, "8"], [160, "8"], [60, "10"]]) {
+    const raw = await line(cut(vx, y0, vw, y1 - y0, INV, size), "0123456789.", mode), t = raw.replace(/[^0-9]/g, "");
+    if (t.length !== digits) continue;
+    if (dot < 0 && digits > 1) { if (/^\d+\.\d$/.test(raw)) { value = parseFloat(raw); break; } continue; }      // "7." 처럼 붙어 있으면 점까지 읽혀야 믿는다
+    value = parseFloat(dot > 0 ? t.slice(0, dot) + "." + t.slice(dot) : t); break;
+  }
+  const ox = f.bx + Math.round(n * .15), [option, score] = matchOption(await line(cut(ox, y0, x0 - ox - 2, y1 - y0, INV)));
+  // 옷 이름: 창 맨 윗줄. 바로 뒤에 성별 표시(하늘색/분홍색)가 있다
+  let name = "", gender = null;
+  if (f.head != null) {
+    const a = Math.max(0, Math.round(f.head + n * .38)), b = Math.round(f.head + n * 1.22), l = Math.round(f.left + n * .3), r = Math.round(f.left + (f.right - f.left) * .74);
+    const col = {m: [], f: []};
+    for (let x = l; x < r; x++) for (let y = a; y < b; y++) { const i = px(x, y); if (d[i + 2] > 150 && d[i + 2] - d[i] > 70 && d[i + 1] > 100) col.m.push(x); else if (d[i] > 190 && d[i] - d[i + 1] > 70 && d[i + 2] - d[i + 1] > 20) col.f.push(x); }
+    gender = col.m.length >= 8 ? "m" : col.f.length >= 8 ? "f" : null;
+    const e = gender ? Math.min(...col[gender]) - 2 : Math.round(f.left + (f.right - f.left) * .66);
+    if (e - l > n) name = (await line(cut(l, a, e - l, b - a, INV))).replace(/[^0-9A-Za-z가-힣 ]/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);
+  }
+  return {option: score >= .62 ? option : null, value, name, gender};
+}
 // 결과의 unsure: 수치를 사람이 한 번 더 봐야 함
 async function readCapture(img) {
   const w = await getWorker(), out = {option: null, value: null, name: "", gender: guessGender(img), unsure: true};
+  const p = await readParts(img).catch(() => null);
+  if (p) {
+    out.option = p.option; out.name = p.name; out.gender = p.gender || out.gender;
+    if (p.option && p.value != null) { const o = OPTIONS[p.option]; if (p.value >= o.lo - 1e-9 && p.value <= o.hi + 1e-9) { out.value = o.neg ? -p.value : p.value; out.unsure = false; return out; } }
+  }
   for (const mode of ["rgb", "inv", "band"]) {
     const lines = (await w.recognize(variant(img, mode))).data.text.split("\n").map(l => l.trim()).filter(Boolean), r = parseLines(lines);
     out.option = out.option || r.option;
@@ -115,6 +171,7 @@ async function readCapture(img) {
     if (!out.name && mode !== "band") out.name = guessName(lines);
     if (out.option && !out.unsure) break;
   }
-  if (out.option && out.value != null) { const v = fixValue(out.option, out.value); if (Math.abs(v) !== Math.abs(out.value)) out.unsure = true; out.value = v; }
+  if (out.option && out.value != null) { const v = fixValue(out.option, out.value); if (Math.abs(v) !== Math.abs(out.value)) out.unsure = true; out.value = v;
+    const o = OPTIONS[out.option], m = Math.abs(v); if (m < o.lo - 1e-9 || m > o.hi + 1e-9) { out.value = null; out.unsure = true; } }      // 나올 수 없는 수치는 비워 두고 직접 적게 한다
   return out;
 }

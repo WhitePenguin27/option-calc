@@ -2,7 +2,7 @@
    웹사이트는 게임 안에서 누른 키를 알 수 없어서, 이 창으로 돌아온 순간 클립보드에 새 캡처가 있는지 확인한다. */
 
 /* 큰 화면에서 아이템 정보 창 찾기. 옵션 줄은 늘 같은 모양이다: 왼쪽 민트색 세로선 + 어두운 판(27,34,32).
-   줄 높이(n)를 자로 삼아 창 전체의 위치를 계산한다. 넓은 것부터 [{x, y, w, h}] 를 돌려준다. */
+   그 줄에서 시작해 창의 테두리 선을 찾는다. 설명이나 장착·버리기 칸이 있으면 창이 길어지므로 높이를 정해 두지 않는다. 넓은 것부터 [{x, y, w, h}] 를 돌려준다. */
 function findItemWindows(d, W, H) {
   const mint = i => d[i + 1] > 90 && d[i + 1] - d[i] > 40 && d[i + 1] - d[i + 2] > 10;
   const base = i => Math.abs(d[i] - 27) < 8 && Math.abs(d[i + 1] - 34) < 8 && Math.abs(d[i + 2] - 32) < 8;
@@ -15,14 +15,47 @@ function findItemWindows(d, W, H) {
     for (let y = top + 2; y < top + n - 2; y++) for (let k = x + 8; k < x + w; k++) { const i = at(k, y); if (d[i] > 140 && d[i + 1] > 140 && d[i + 2] > 140) white++; else if (k > x + w * .5 && mint(i)) num++; }
     const area = w * n; return white > area * .005 && white < area * .4 && num > area * .004 && num < area * .3;
   };
+  const lum = (x, y) => { const i = at(x, y); return (d[i] + d[i + 1] + d[i + 2]) / 3; };
+  // 옵션 줄(왼쪽 x, 위 top, 너비 w, 높이 n)을 담은 창의 테두리. 선은 바로 안쪽(k 픽셀)보다 밝다. 바깥은 배경이라 비교하지 않는다.
+  function frame(x, top, w, n) {
+    const k = Math.max(3, Math.round(n * .1)), end = top + n;
+    const side = (from, dir) => {                      // 옵션 줄 옆의 세로 테두리
+      let best = 12, bx = Math.round(from + dir * n * .4);
+      for (let i = Math.round(n * .12); i < n * .8; i++) {
+        const c = from + dir * i; if (c < 0 || c >= W) break;
+        let sum = 0, m = 0; for (let y = top; y < end; y += 2, m++) sum += Math.min(60, lum(c, y) - lum(c - dir * k, y));
+        if (sum / m > best) { best = sum / m; bx = c; } else if (best > 12 && sum / m < best * .3) break;
+      }
+      return bx;
+    };
+    const L = Math.max(0, side(x, -1)), R = Math.min(W - 1, side(x + w, 1));
+    const line = (y, dir, a, b) => {                   // 가로로 이어진 선의 비율. dir: 안쪽 방향
+      if (y < 0 || y >= H || y + dir * k < 0 || y + dir * k >= H) return 0;
+      let hit = 0, m = 0, run = 0; const long = n * .6 / 2;      // 짧게 끊기는 것은 글자라서 세지 않는다
+      for (let c = Math.round(a); c < b; c += 2, m++) if (lum(c, y) - lum(c, y + dir * k) > 14) run++; else { if (run >= long) hit += run; run = 0; }
+      return (run >= long ? hit + run : hit) / m;
+    };
+    let t = null, b = null;
+    for (let y = Math.round(top - n * 2.8); y > top - n * 10 && y >= 0; y--) if (line(y, 1, L + n * .6, R - 2) > .45) { t = y; while (line(t - 1, 1, L + n * .6, R - 2) > .45) t--; break; }
+    const below = (from, to) => { for (let y = Math.round(from); y < to && y < H; y++) if (line(y, -1, L + 3, R - n * .5) > .7) return y; return null; };
+    b = below(end + n * .1, end + n * 1.1);
+    if (b != null) {                                   // 이 선 아래가 고르게 까만 판이면 장착·버리기 칸이 더 있다
+      let dark = 0, m = 0; const y = Math.round(b + n * .4); if (y < H) for (let c = Math.round(L + n * .2); c < L + (R - L) * .4; c++, m++) if (lum(c, y) < 18) dark++;
+      let edge = 0; for (let i = 0; i < 5; i++) { const e = Math.round(b + n * (.3 + i * .15)); if (e < H && Math.max(lum(L, e), lum(Math.min(W - 1, L + 1), e)) - lum(L + k + 1, e) > 14) edge++; }
+      if (m && dark / m > .85 && edge >= 4) b = below(b + n * .5, b + n * 2.2) ?? b;
+    }
+    // 아이템 그림이 창 위로 조금 튀어나온다
+    const l = Math.max(0, Math.round(L - n * .12)), r = Math.min(W, Math.round(R + n * .12) + 1);
+    const y0 = Math.max(0, Math.round(t != null ? t - n * .35 : top - n * 3.85)), y1 = Math.min(H, Math.round(b != null ? b + n * .12 : end + n * .55) + 1);
+    return {x: l, y: y0, w: r - l, h: y1 - y0, left: L, right: R, head: t, sure: t != null && b != null};
+  }
   for (let y = 0; y <= H; y++) for (let x = 0; x < W - 12; x++) {
     if (y < H && mint(at(x, y)) && (base(at(x + 3, y)) || base(at(x + 5, y)) || base(at(x + 8, y)))) { run[x]++; continue; }
     const n = run[x]; run[x] = 0;
     if (n < 16 || n > 200) continue;
     const top = y - n, pad = Math.max(2, Math.round(n * .08)), w = Math.min(plate(x, top + pad), plate(x, y - 1 - pad));
     if (w < n * 4 || w > n * 14 || found.some(f => Math.abs(f.bx - x) < n && Math.abs(f.top - top) < n) || !words(x, top, w, n)) continue;
-    const l = Math.max(0, Math.round(x - n * .5)), t = Math.max(0, Math.round(top - n * 3.85)), r = Math.min(W, Math.round(x + w + n * .5)), b = Math.min(H, Math.round(y + n * .55));
-    found.push({x: l, y: t, w: r - l, h: b - t, bx: x, top, plate: w});
+    found.push({...frame(x, top, w, n), bx: x, top, plate: w, n});
   }
   return found.sort((a, b) => b.plate - a.plate);
 }
