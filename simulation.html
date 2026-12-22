@@ -10,12 +10,14 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-700.css">
-<link rel="stylesheet" href="style.css?v=c7b47324">
+<script src="theme.js?v=cdc083d3"></script>
+<link rel="stylesheet" href="style.css?v=0e5303ad">
 </head>
 <body>
 <aside class="promo" aria-label="홍보">
   <strong>감정보석, 연성석 구매합니다.</strong>
   <span>지옥행 816-5356 연락 또는 메시지 부탁드립니다.</span>
+  <div class="seg theme" role="group" aria-label="화면 테마"><button type="button" data-set-theme="light">화이트</button><button type="button" data-set-theme="dark">다크</button></div>
 </aside>
 <nav class="topnav" aria-label="페이지 이동">
   <div class="topnav-in">
@@ -251,11 +253,11 @@
     const el = (tag, at, text) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (text != null) e.textContent = text; return e; };
     const svg = el("svg", {viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "목표가 나올 때까지 걸린 뽑기 수의 분포"});
     const X = v => L + pw * Math.min(v, xmax) / xmax;
-    svg.appendChild(el("line", {x1: L, x2: W - R, y1: T + ph, y2: T + ph, stroke: "#2a3833", "stroke-width": 1}));
-    bins.forEach((c, i) => { if (c) { const h = ph * c / top; svg.appendChild(el("rect", {x: L + pw * i / B + 1.5, y: T + ph - h, width: pw / B - 3, height: h, fill: "#8fa199", opacity: .75})); } });
+    svg.appendChild(el("line", {x1: L, x2: W - R, y1: T + ph, y2: T + ph, stroke: "var(--line)", "stroke-width": 1}));
+    bins.forEach((c, i) => { if (c) { const h = ph * c / top; svg.appendChild(el("rect", {x: L + pw * i / B + 1.5, y: T + ph - h, width: pw / B - 3, height: h, fill: "var(--dim)", opacity: .75})); } });
     for (let i = 0; i <= 4; i++) { const v = xmax * i / 4; svg.appendChild(el("text", {x: X(v), y: H - 10, "text-anchor": i === 0 ? "start" : i === 4 ? "end" : "middle"}, Math.round(v).toLocaleString("ko-KR") + "회")); }
     const mark = (v, label, dash, row) => {
-      svg.appendChild(el("line", {x1: X(v), x2: X(v), y1: T - 8 - (row ? 0 : 18), y2: T + ph, stroke: "#edf3f0", "stroke-width": 1.4, "stroke-dasharray": dash ? "6 5" : "0"}));
+      svg.appendChild(el("line", {x1: X(v), x2: X(v), y1: T - 8 - (row ? 0 : 18), y2: T + ph, stroke: "var(--text)", "stroke-width": 1.4, "stroke-dasharray": dash ? "6 5" : "0"}));
       const right = X(v) > W * 0.8;
       svg.appendChild(el("text", {x: X(v) + (right ? -6 : 6), y: T - 14 - (row ? 0 : 18) + 12, class: "lbl", "text-anchor": right ? "end" : "start"}, label));
     };
