@@ -6,7 +6,7 @@ import {hmac, sha256, sameText, randomId, hashPassword} from "./crypto.js";
 const {OPTIONS, quality} = calc;
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const TIERS = ["S", "A", "B", "C", "D", "?"],      // "?" = 확인불가, null = 미정 (유효옵은 1 유효, 0 쓰레기, 2 확인불가, null 미정)
-  PAGE = 30, MAX_ITEMS = 20, MAX_IMAGE = 200 * 1024, KEEP_REQUESTS = 30 * DAY;
+  PAGE = 36, MAX_ITEMS = 20, MAX_IMAGE = 200 * 1024, KEEP_REQUESTS = 30 * DAY;
 
 class Fail extends Error { constructor(status, message) { super(message); this.status = status; } }
 const fail = (status, message) => { throw new Fail(status, message); };
@@ -87,7 +87,7 @@ const on = (method, path, fn) => routes.push([method, new RegExp("^/api" + path.
 
 on("GET", "/me", async c => {
   const u = await user(c), a = await admin(c);
-  return {discord: discord.ready(c.env), joins: !!c.env.DISCORD_GUILD_ID, user: u && {name: u.name, dm: !!u.dm_ok}, admin: a && {name: a.name}};
+  return {discord: discord.ready(c.env), app: c.env.DISCORD_CLIENT_ID || null, user: u && {name: u.name, dm: !!u.dm_ok}, admin: a && {name: a.name}};
 });
 on("POST", "/logout", async c => {
   const u = await user(c);
@@ -123,7 +123,7 @@ on("GET", "/auth/callback", async c => {
   const go = q => new Response(null, {status: 302, headers: {location: c.env.SITE_URL + PAGES[back] + "#" + new URLSearchParams(q), "cache-control": "no-store", "referrer-policy": "no-referrer"}});
   const code = c.url.searchParams.get("code");
   if (!code) return go({login: "cancel"});
-  const asAdmin = isAdminLogin(back), who = await discord.login(c.env, c.url.origin, code, asAdmin);
+  const asAdmin = isAdminLogin(back), who = await discord.login(c.env, c.url.origin, code);
   if (!who) return go({login: "fail"});
   const token = randomId(32);
   if (asAdmin) {

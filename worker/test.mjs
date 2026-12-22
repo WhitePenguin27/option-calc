@@ -61,10 +61,10 @@ try {
   ok("이상한 전화번호 거절", (await call("POST", `/items/${a}/requests`, {...buy, phone: "abc"})).s === 400);
   // 디스코드
   const admin = await login("admin", "admin-tiers"), joins = (await fetch(D + "/dms").then(r => r.json()));
-  ok("관리자 로그인은 서버 참가나 DM 없음", joins.joined.length === 0 && joins.dms.length === 0);
+  ok("관리자 로그인은 신원 확인만, 앱 추가나 DM 없음", joins.asked.at(-1).scope === "identify" && !joins.asked.at(-1).integration_type && joins.joined.length === 0 && joins.dms.length === 0);
   ok("관리자 아닌 계정은 관리자 로그인 거절", await login("seller", "admin-trade") === null);
   const seller = await login("seller"), adminAsSeller = await login("admin"), blocked = await login("blocked");
-  ok("연동 시 서버 참가 + 확인 DM", await fetch(D + "/dms").then(r => r.json()).then(d => d.joined.includes("1000002") && d.dms.some(m => m.to === "1000002")));
+  ok("연동 시 서버 참가 없이 앱 추가 + 확인 DM", await fetch(D + "/dms").then(r => r.json()).then(d => d.joined.length === 0 && d.asked.every(a => !a.scope.includes("guilds")) && d.asked.at(-1).scope === "identify applications.commands" && d.asked.at(-1).integration_type === "1" && d.dms.some(m => m.to === "1000002")));
   ok("DM 가능 여부 표시", (await call("GET", "/me", null, seller)).j.user.dm === true && (await call("GET", "/me", null, blocked)).j.user.dm === false);
   const dp = await call("POST", "/posts", {nick: "판매자", items: [item]}, seller), di = dp.j.items[0];
   ok("비밀번호 없이 디스코드로 등록", dp.s === 200 && dp.j.manage === null);

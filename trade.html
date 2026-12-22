@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-700.css">
 <script src="theme.js?v=cdc083d3"></script>
-<link rel="stylesheet" href="style.css?v=2f49b059">
+<link rel="stylesheet" href="style.css?v=a1ed5d77">
 </head>
 <body>
 <aside class="promo" aria-label="홍보">
@@ -28,7 +28,7 @@
   </div>
   <a class="tab long" href="trade.html" aria-current="page">거래 게시판 <small>옵션 옷 사고팔기</small></a>
 </nav>
-<main class="wrap">
+<main class="wrap wide">
   <header class="page-head with-act">
     <div><h1>거래 게시판</h1>
     <p>옵션 옷을 찾아 구매를 요청하거나, 캡처를 올려 판매글을 등록하세요.</p></div>
@@ -88,13 +88,14 @@
     const box = $("account"); box.innerHTML = ""; box.hidden = !me && !conf.discord;
     if (me) {
       const t = mk("p"); t.append(mk("strong", "", me.name), " 계정으로 디스코드에 연동돼 있습니다. ", mk("span", me.dm ? "" : "warn-text", me.dm
-        ? "구매 요청이 오면 DM으로 보내 드립니다." : "DM을 보낼 수 없습니다. 디스코드 설정에서 서버 멤버의 DM을 허용한 뒤 시험해 보세요."));
+        ? "구매 요청이 오면 DM으로 보내 드립니다." : "아직 DM을 보낼 수 없습니다. 받은 구매 요청은 내 판매글의 관리에서 볼 수 있습니다."));
+      if (!me.dm && conf.app) { const a = mk("a", "", "봉누도 거래소 앱"); a.href = "https://discord.com/users/" + conf.app; a.target = "_blank"; a.rel = "noopener"; t.append(" DM으로 받으려면 디스코드에서 ", a, "에 아무 메시지나 먼저 보낸 뒤 시험해 보세요."); }
       const test = btn("slim", "DM 시험 보내기", async () => { test.disabled = true;
         try { const r = await api("POST", "/me/test-dm"); me.dm = r.ok; say(r.ok ? "시험 DM을 보냈습니다. 디스코드를 확인해 주세요." : "DM을 보내지 못했습니다. 디스코드의 DM 허용 설정을 확인해 주세요.", !r.ok); } catch (e) { say(e.message, true); }
         account(); });
       box.append(t, test, btn("text", "연동 해제", logout));
     } else {
-      box.append(mk("p", "", "디스코드를 연동하면 비밀번호 없이 판매글을 관리하고, 구매 요청을 DM으로 받습니다." + (conf.joins ? " 연동하면 알림용 디스코드 서버에 참가합니다." : "")), btn("slim", "디스코드 연동", () => startLogin("trade")));
+      box.append(mk("p", "", "디스코드를 연동하면 비밀번호 없이 판매글을 관리하고, 구매 요청을 DM으로 받습니다. 디스코드 서버에는 들어가지 않습니다."), btn("slim", "디스코드 연동", () => startLogin("trade")));
     }
   }
 
@@ -188,23 +189,26 @@
   /* ───────── 판매 목록 ───────── */
   const mine = it => !!it.own;
   function lot(it) {
-    const o = OPTIONS[it.option], el = mk("article", "tip lot " + (isHigh(it.option, it.value) ? "hi" : "lo") + (it.sold ? " sold" : "")), box = mk("div", "tip-in" + (it.image ? " has-thumb" : "")), body = mk("div", "tip-body");
-    if (it.image) { const a = mk("a"), im = mk("img", "thumb"); a.href = im.src = `${API}/items/${it.id}/image`; a.target = "_blank"; a.rel = "noopener"; im.alt = `${it.option} 캡처`; im.loading = "lazy"; a.appendChild(im); box.appendChild(a); }
+    const o = OPTIONS[it.option], el = mk("article", "tip lot " + (isHigh(it.option, it.value) ? "hi" : "lo") + (it.sold ? " sold" : "")), box = mk("div", "tip-in"), body = mk("div", "tip-body");
+    if (it.image) { const a = mk("a"), im = mk("img", "thumb"); a.href = im.src = `${API}/items/${it.id}/image`; a.target = "_blank"; a.rel = "noopener"; im.alt = `${it.option} 캡처`; im.loading = "lazy"; a.className = "shot"; a.appendChild(im); box.appendChild(a); }
+    else box.appendChild(mk("div", "shot none", "캡처 없음"));
     const head = mk("div", "tip-head"), name = mk("h3", "tip-name"), val = mk("div", "val");
     name.append(it.option); if (TIERS.includes(it.tier)) name.append(" ", tierMark(it.tier)); val.append(mk("span", "vnum", signed(it.option, it.value)), mk("span", "unit", "%")); head.append(name, val);
     const q = mk("div", "lot-q"); q.append(gaugeEl(it.option, it.value, true), numUnit(mk("span"), "품질 " + (quality(it.option, it.value) * 100).toFixed(1) + "%"));
     const cloth = [it.name, G[it.gender]].filter(Boolean).join(", "), meta = mk("div", "minor");
     meta.append(mk("span", "tag", o.job)); if (it.valid === 1) meta.append(mk("span", "valid yes", "유효옵"));
     if (cloth) meta.append(mk("span", "", cloth));
-    const foot = mk("div", "lot-foot"), who = mk("div", "lot-who"), act = mk("div", "lot-act"), panel = mk("div", "panel"); panel.hidden = true;
+    const foot = mk("div", "lot-foot"), who = mk("div", "lot-who"), act = mk("div", "lot-act"), panel = mk("div", "panel"), dlg = mk("dialog", "lot-dlg"), title = mk("h3");
     who.append(mk("strong", "", it.nick), mk("span", "", ago(it.created)));
     const price = numUnit(mk("div", "lot-price"), it.sold ? "판매완료" : priceText(it.price));
-    const toggle = (kind, fn) => () => { const same = !panel.hidden && panel.dataset.kind === kind; panel.hidden = same; panel.innerHTML = ""; if (!same) { panel.dataset.kind = kind; fn(); const f = panel.querySelector("input,textarea,select"); if (f) f.focus(); } };
-    if (!it.sold) act.append(btn("buy", "구매 요청", toggle("buy", () => buyPanel(it, panel))));
-    if (!it.discord || mine(it)) act.append(btn("text", it.requests ? `관리 (요청 ${it.requests})` : "관리", toggle("manage", () => managePanel(it, panel, el))));
-    if (conf.admin && !mine(it)) act.append(btn("text admin", "관리자 수정·삭제", toggle("admin", () => managePanel(it, panel, el, true))));
-    foot.append(who, price, act); body.append(head, q, meta); if (it.memo) body.appendChild(mk("p", "lot-memo", it.memo));
-    body.append(foot, panel); box.appendChild(body); el.appendChild(box); return el;
+    // 카드가 좁아서 구매 요청과 관리는 창으로 띄운다
+    const dhead = mk("div", "dlg-head"); dhead.append(title, btn("slim", "닫기", () => dlg.close())); dlg.append(dhead, panel);
+    const show = (kind, fn) => () => { title.textContent = `${kind}: ${it.option} ${signed(it.option, it.value)}%`; panel.innerHTML = ""; dlg.showModal(); fn(); const f = panel.querySelector("input,textarea,select"); if (f) f.focus(); };
+    if (!it.sold) act.append(btn("buy", "구매 요청", show("구매 요청", () => buyPanel(it, panel))));
+    if (!it.discord || mine(it)) act.append(btn("text", it.requests ? `관리 (요청 ${it.requests})` : "관리", show("판매글 관리", () => managePanel(it, panel, el))));
+    if (conf.admin && !mine(it)) act.append(btn("text admin", "관리자 수정·삭제", show("관리자 수정", () => managePanel(it, panel, el, true))));
+    foot.append(price, who, act); body.append(head, q, meta); if (it.memo) body.appendChild(mk("p", "lot-memo", it.memo));
+    body.append(foot); box.appendChild(body); el.append(box, dlg); return el;
   }
   function buyPanel(it, panel) {
     const f = mk("form", "buy-form"), note = mk("p", "note"), b = mk("button", "btn primary", "구매 요청 보내기"); note.setAttribute("role", "status");

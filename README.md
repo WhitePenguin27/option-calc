@@ -48,8 +48,8 @@ python tools/export_stats.py "옵션 확률표.xlsx" stats.json
 
 1. **디스코드 앱 만들기** (https://discord.com/developers/applications)
    - New Application 으로 앱을 만들고, OAuth2 화면에서 Client ID 와 Client Secret 을, Bot 화면에서 Token 을 챙깁니다.
-   - 알림용 디스코드 서버를 하나 정해 봇을 초대합니다. 권한은 "초대 코드 만들기(Create Invite)"가 필요합니다. 봇은 같은 서버에 있는 사람에게만 확실히 DM을 보낼 수 있어서, 연동한 사람을 이 서버에 자동으로 참가시킵니다.
-   - 디스코드 설정의 개발자 모드를 켜고, 서버를 우클릭해 서버 ID 를, 내 프로필을 우클릭해 내 사용자 ID 를 복사합니다.
+   - Installation 화면에서 User Install 을 켭니다. 연동하는 사람은 디스코드 서버에 들어오지 않고, 앱만 자기 계정에 추가합니다. 그 상태에서 봇이 DM을 보냅니다.
+   - 디스코드 설정의 개발자 모드를 켜고, 내 프로필을 우클릭해 내 사용자 ID 를 복사합니다.
 2. **서버 만들기**
    ```
    npm install
@@ -68,7 +68,6 @@ python tools/export_stats.py "옵션 확률표.xlsx" stats.json
    | --- | --- |
    | `SECRET` | 아무도 모르는 긴 무작위 글자. 바꾸면 기존 판매글 비밀번호가 모두 맞지 않게 됩니다 |
    | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN` | 1에서 챙긴 값 |
-   | `DISCORD_GUILD_ID` | 알림용 디스코드 서버 ID |
    | `ADMIN_DISCORD_IDS` | 관리자의 디스코드 사용자 ID. 여러 명이면 쉼표로 구분 |
 4. **디스코드에 돌아올 주소 등록**: OAuth2 화면의 Redirects 에 `https://option-trade.….workers.dev/api/auth/callback` 을 추가합니다.
 5. **사이트에 서버 주소 넣기**: `api.js` 의 `SERVER` 에 2에서 나온 주소를 넣고 `python tools/stamp.py` 를 실행한 뒤 올립니다.
