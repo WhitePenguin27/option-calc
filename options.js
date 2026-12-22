@@ -147,26 +147,27 @@ const pctShort = p => +(p * 100).toFixed(1) + "%";      // 40%, 48.5%
 const bandText = (b, neg) => `${neg ? "−" : ""}${num(b.from / 10)} ~ ${num(b.to / 10)}%`;
 
 /* ───────── 네 범위 게이지 (계산 결과 카드와 기록 표가 함께 씀) ───────── */
-// 최소 ~ 최대를 한 줄로 놓고 공식 확률표의 네 범위로 나눈다. 앞의 둘 = 하위 절반(민트), 뒤의 둘 = 상위 절반(호박).
+// 네 칸의 길이는 그 범위가 나올 확률에 맞춘다. 1.5% 칸은 너무 가늘어 안 보이므로 3%까지만 넓힌다(정확한 값은 아래 글자로 적는다).
+// 앞의 둘 = 하위 절반(민트), 뒤의 둘 = 상위 절반(호박). 표시는 칸 안에서 수치의 위치를 따른다.
+const zoneCuts = bs => { const w = bs.map(b => Math.max(b.p, 0.03)), sum = w.reduce((a, b) => a + b), cut = [0]; w.forEach(x => cut.push(cut[cut.length - 1] + x / sum * 100)); return cut; };
 function gaugeEl(name, value, mini) {
   const o = OPTIONS[name], mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-  const q = Math.min(Math.max(quality(name, value), 0), 1), pos = q * 100, bs = bandsOf(name), at = bandIndex(name, value), high = at > 1;
-  const cut = [0, ...bs.map(b => (b.to / 10 - o.lo) / (o.hi - o.lo) * 100)];
+  const q = Math.min(Math.max(quality(name, value), 0), 1), bs = bandsOf(name), at = bandIndex(name, value), high = at > 1;
+  const cut = zoneCuts(bs), v = o.lo + q * (o.hi - o.lo), a = at ? bs[at - 1].to / 10 : o.lo, z = bs[at].to / 10;
+  const pos = cut[at] + (z > a ? Math.min(Math.max((v - a) / (z - a), 0), 1) : 1) * (cut[at + 1] - cut[at]);
   const g = mk("div", "gauge" + (mini ? " mini" : "") + (high ? " hi" : " lo"));
   g.setAttribute("role", "img");
-  g.setAttribute("aria-label", `품질 ${pos.toFixed(1)}%, ${BAND_NAMES[at]} ${bandText(bs[at], o.neg)}, 이 범위가 나올 확률 ${pctShort(bs[at].p)}`);
-  const track = mk("div", "g-track"), zones = mk("div", "g-zones"), scale = mk("div", "g-scale"), sign = o.neg ? "−" : "";
+  g.setAttribute("aria-label", `품질 ${(q * 100).toFixed(1)}%, ${BAND_NAMES[at]} ${bandText(bs[at], o.neg)}, 이 범위가 나올 확률 ${pctShort(bs[at].p)}`);
+  const track = mk("div", "g-track"), bands = mk("div", "g-bands");
   bs.forEach((b, i) => {
     const l = cut[i], r = cut[i + 1], side = i > 1 ? "hi" : "lo", gap = i < 3 ? 2 : 0;
     const z = mk("i", "g-zone " + side); z.style.left = l + "%"; z.style.width = `calc(${r - l}% - ${gap}px)`; track.appendChild(z);
     if (pos > l || i === 0) { const f = mk("i", "g-fill " + side), full = pos >= r - 1e-6; f.style.left = l + "%"; f.style.width = full ? `calc(${r - l}% - ${gap}px)` : pos - l + "%"; track.appendChild(f); }
-    const t = mk("span", i === at ? "on" : ""); t.style.width = r - l + "%"; t.appendChild(mk("b", "", pctShort(b.p))); zones.appendChild(t);
-    if (i < 3) { const m = mk("span", "mid", sign + num(b.to / 10)); m.style.left = r + "%"; scale.appendChild(m); }
+    const t = mk("div", side + (i === at ? " on" : "")); t.append(mk("span", "", bandText(b, o.neg)), mk("b", "", pctShort(b.p))); bands.appendChild(t);
   });
   if (mini) { g.appendChild(track); return g; }
   const mark = mk("b", "g-mark"); mark.style.left = pos + "%"; track.appendChild(mark);
-  scale.prepend(mk("span", "", sign + o.lo)); scale.append(mk("span", "", sign + o.hi + "%"));
-  g.append(zones, track, scale);
+  g.append(track, bands);
   return g;
 }
 
