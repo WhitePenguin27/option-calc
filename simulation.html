@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-700.css">
 <script src="theme.js?v=cdc083d3"></script>
-<link rel="stylesheet" href="style.css?v=785fd7bd">
+<link rel="stylesheet" href="style.css?v=e6122bd8">
 </head>
 <body>
 <aside class="promo" aria-label="홍보">
@@ -23,7 +23,7 @@
   <div class="topnav-in">
     <a class="tab" href="./">메인</a>
     <a class="tab" href="calc.html">옵션 계산기</a>
-    <a class="tab" href="records.html">뽑기 기록</a>
+    <a class="tab" href="records.html">확률·통계</a>
     <a class="tab" href="simulation.html" aria-current="page">시뮬레이션</a>
     <a class="tab" href="tiers.html">티어 리스트</a>
   </div>
@@ -32,10 +32,9 @@
 <main class="wrap">
   <header class="page-head">
     <h1>연성 시뮬레이션</h1>
-    <p>돈을 쓰기 전에 뽑기를 미리 돌려 봅니다. 옵션은 게임에 표시된 확률대로, 수치는 통계 자료로 추정한 방식대로 나옵니다.</p>
+    <p>돈을 쓰기 전에 뽑기를 미리 돌려 봅니다. 옵션과 수치 모두 공식 확률표대로 나옵니다.</p>
   </header>
-  <p class="warn" id="statsNote" hidden>통계 자료를 불러오지 못해 상위 절반이 나올 비율을 약 10%로 두고 돌립니다. 잠시 뒤 새로고침해 주세요.</p>
-  <p class="notice" style="margin-top:18px">품질별 나올 확률은 통계자료에 의존하고 있어 틀릴 수 있으며 감정보석과 연성석 구매에 따라 통계자료가 더 정확해집니다.</p>
+  <p class="notice" style="margin-top:18px">확률은 모두 <a href="https://bongnudo.com/wiki/probability" target="_blank" rel="noopener">봉누도 공식 확률표</a>(2026년 12월 16일) 기준입니다. 막대 위의 숫자는 옵션이 나왔을 때 수치가 그 범위에 들 확률입니다.</p>
 
   <section class="sec" aria-labelledby="h-pull">
     <div class="sec-head">
@@ -96,7 +95,7 @@
   <footer class="foot">비공식 팬 계산기입니다. 시뮬레이션은 실제 게임 결과를 보장하지 않습니다.</footer>
 </main>
 
-<script src="options.js?v=be208806"></script>
+<script src="options.js?v=b79627df"></script>
 <script>
 (function () {
   const $ = id => document.getElementById(id);
@@ -109,15 +108,14 @@
   }
   const cost = kind => Math.max(+$(kind === "해금" ? "costUnlock" : "costReroll").value || 0, 0);
 
-  /* ── 뽑기 한 번: 옵션은 게임에 표시된 확률대로, 수치는 추정한 두 구간 방식대로 ── */
+  /* ── 뽑기 한 번: 옵션과 수치 모두 공식 확률표대로 ── */
   const TOTAL = RAW.reduce((s, r) => s + r[2], 0), CUM = [];
   RAW.reduce((s, r) => { s += r[2] / TOTAL; CUM.push(s); return s; }, 0);
   function rollOnce() {
     const u = Math.random(); let lo = 0, hi = CUM.length - 1;
     while (lo < hi) { const m = (lo + hi) >> 1; if (u < CUM[m]) hi = m; else lo = m + 1; }
-    const name = RAW[lo][1], o = OPTIONS[name], half = Math.round(o.hi * 5);          // 절반마다 0.1 단위 수치가 half 개
-    const k = (Math.random() < P_HIGH ? half : 0) + 1 + Math.floor(Math.random() * half);
-    return {o: name, v: (o.neg ? -1 : 1) * k / 10};
+    const name = RAW[lo][1];
+    return {o: name, v: (OPTIONS[name].neg ? -1 : 1) * rollValue(name)};
   }
 
   /* ── 직접 뽑아 보기 ── */
@@ -269,11 +267,6 @@
   }
 
   render();
-  // 통계 자료를 읽어 상위 절반 비율을 맞춘다. 못 읽으면 약 10%로 두고 그 사실을 알린다.
-  fetch("stats.json?t=" + Date.now()).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => {
-    if (!d.records || !d.records.length) throw 0;
-    setStats(d.records); render(); goalHint();
-  }).catch(() => { $("statsNote").hidden = false; });
 })();
 </script>
 </body>

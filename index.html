@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-700.css">
 <script src="theme.js?v=cdc083d3"></script>
-<link rel="stylesheet" href="style.css?v=785fd7bd">
+<link rel="stylesheet" href="style.css?v=e6122bd8">
 </head>
 <body>
 <aside class="promo" aria-label="홍보">
@@ -23,7 +23,7 @@
   <div class="topnav-in">
     <a class="tab" href="./" aria-current="page">메인</a>
     <a class="tab" href="calc.html">옵션 계산기</a>
-    <a class="tab" href="records.html">뽑기 기록</a>
+    <a class="tab" href="records.html">확률·통계</a>
     <a class="tab" href="simulation.html">시뮬레이션</a>
     <a class="tab" href="tiers.html">티어 리스트</a>
   </div>
@@ -55,7 +55,7 @@
       <li><a href="trade.html"><strong>거래 게시판</strong><span>옵션이 붙은 옷과 도구를 부위별로 찾아 구매를 요청하거나, 직접 팝니다.</span></a></li>
       <li><a href="tiers.html"><strong>티어 리스트</strong><span>어떤 옵션이 쓸 만한 유효옵인지 봅니다.</span></a></li>
       <li><a href="simulation.html"><strong>시뮬레이션</strong><span>돈을 쓰기 전에 연성을 미리 돌려 봅니다.</span></a></li>
-      <li><a href="records.html"><strong>뽑기 기록</strong><span>확률을 추정하는 데 쓴 실제 뽑기 결과<span id="recCount"></span>를 봅니다.</span></a></li>
+      <li><a href="records.html"><strong>확률·통계</strong><span>옵션별 공식 확률표와, 실제로 뽑은 기록<span id="recCount"></span>을 비교해 봅니다.</span></a></li>
     </ul>
   </section>
 
@@ -67,7 +67,7 @@
       <div><h3>옵션이 좋은지 확인하기</h3><a href="calc.html">옵션 계산기 열기</a></div>
       <ol>
         <li><b>옵션과 수치를 넣습니다.</b> 직접 골라도 되고, 아이템 창 캡처를 <kbd>Ctrl</kbd> <kbd>V</kbd>로 붙여넣어도 됩니다.</li>
-        <li><b>품질을 봅니다.</b> 그 옵션의 최소치가 0%, 최대치가 100%입니다. 최대치의 절반을 넘는 수치는 드물게 나옵니다.</li>
+        <li><b>품질을 봅니다.</b> 그 옵션의 최소치가 0%, 최대치가 100%입니다. 최대치의 절반을 넘는 수치가 나올 확률은 옵션에 따라 25% 또는 3%입니다.</li>
         <li><b>다시 뽑을지 정합니다.</b> 같은 옵션이 그 수치 이상으로 나오려면 평균 몇 번, 얼마가 드는지 나옵니다.</li>
       </ol>
     </article>
@@ -110,14 +110,14 @@
       <details><summary>디스코드를 연동하면 서버에 들어가나요?</summary><p>아니요. "봉누도 거래소" 앱이 내 디스코드 계정에 추가되고, 그 앱이 DM을 보냅니다.</p></details>
       <details><summary>구매 요청 DM이 오지 않아요</summary><p>거래 게시판 위쪽의 "DM 시험 보내기"를 눌러 보세요. 실패하면 디스코드에서 "봉누도 거래소" 앱에 아무 메시지나 보낸 뒤 다시 시험합니다. 판매글의 연락 설정이 "미알림"이면 DM을 보내지 않습니다. DM이 오지 않아도 요청은 글의 "관리"에 남습니다.</p></details>
       <details><summary>판매글 비밀번호를 잊었어요</summary><p>비밀번호는 다시 알려 드릴 수 없습니다. 다음부터는 디스코드를 연동하고 올리면 비밀번호가 필요 없습니다.</p></details>
-      <details><summary>도구도 계산할 수 있나요?</summary><p>거래 게시판에는 올릴 수 있습니다. 도구는 옷보다 수치가 높게 나올 수 있고 최대치를 아직 몰라서, 품질과 확률은 계산하지 않습니다.</p></details>
-      <details><summary>확률은 정확한가요?</summary><p>옵션이 나올 확률은 게임에 표시된 값입니다. 수치가 나올 확률은 모은 뽑기 기록으로 추정한 것이라 실제와 다를 수 있습니다.</p></details>
+      <details><summary>도구도 계산할 수 있나요?</summary><p>거래 게시판에는 올릴 수 있습니다. 계산기에 도구 캡처를 넣으면 품질과 확률을 알려 줍니다. 도구 옵션은 다시 뽑을 수 없어 비용은 계산하지 않습니다.</p></details>
+      <details><summary>확률은 정확한가요?</summary><p>옵션과 수치 모두 <a href="https://bongnudo.com/wiki/probability" target="_blank" rel="noopener">봉누도 공식 확률표</a>(2026년 12월 16일)의 값으로 계산합니다. 게임 업데이트로 확률이 바뀌면 달라질 수 있습니다.</p></details>
     </div>
   </section>
   <footer class="foot">비공식 팬 사이트입니다. 거래는 게임 안에서 직접 하며, 이 사이트는 거래 결과를 보증하지 않습니다.</footer>
 </main>
 
-<script src="options.js?v=be208806"></script>
+<script src="options.js?v=b79627df"></script>
 <script>
 (function () {
   const $ = id => document.getElementById(id), name = "집 안 뒤지기 시간 감소", v = 6.7;      // 첫 화면의 예시
@@ -129,7 +129,7 @@
   demo();
   fetch("stats.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(d => {
     if (!d || !d.records || !d.records.length) return;
-    setStats(d.records); demo(); $("recCount").textContent = ` ${d.records.length}개`;
+    $("recCount").textContent = ` ${d.records.length}개`;
   }).catch(() => {});
 })();
 </script>

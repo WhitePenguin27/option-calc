@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-700.css">
 <script src="theme.js?v=cdc083d3"></script>
-<link rel="stylesheet" href="style.css?v=785fd7bd">
+<link rel="stylesheet" href="style.css?v=e6122bd8">
 </head>
 <body>
 <aside class="promo" aria-label="홍보">
@@ -23,7 +23,7 @@
   <div class="topnav-in">
     <a class="tab" href="./">메인</a>
     <a class="tab" href="calc.html">옵션 계산기</a>
-    <a class="tab" href="records.html">뽑기 기록</a>
+    <a class="tab" href="records.html">확률·통계</a>
     <a class="tab" href="simulation.html">시뮬레이션</a>
     <a class="tab" href="tiers.html">티어 리스트</a>
   </div>
@@ -65,7 +65,7 @@
   <footer class="foot">비공식 팬 게시판입니다. 거래는 게임 안에서 직접 하며, 이 사이트는 거래 결과를 보증하지 않습니다. <span id="adminLink"></span></footer>
 </main>
 
-<script src="options.js?v=be208806"></script>
+<script src="options.js?v=b79627df"></script>
 <script src="recognize.js?v=5e60f08b"></script>
 <script src="autocapture.js?v=ab9c1025"></script>
 <script src="api.js?v=3d7fefa5"></script>
@@ -220,7 +220,7 @@
   function itemForm(d, changed) {                      // 등록과 수정이 함께 쓰는 입력 칸. 값은 d 에 바로 담긴다.
     const g = mk("div", "item-form"), set = (k, el, f) => { el.addEventListener("input", () => { d[k] = f(el.value); if (changed) changed(); }); return el; };
     const n = v => v.trim() === "" || isNaN(+v) ? null : +v;
-    const range = () => d.option && OPTIONS[d.option] && !OPTIONS[d.option].tool && !isTool(d.part) ? `수치 (${OPTIONS[d.option].lo} ~ ${OPTIONS[d.option].hi}%)` : `수치 (${unitOf(d.option)})`;
+    const range = () => d.option && OPTIONS[d.option] && !OPTIONS[d.option].tool && (!isTool(d.part) || specOf(d.option, d.part)) ? `수치 (${OPTIONS[d.option].lo} ~ ${specOf(d.option, d.part).hi}%)` : `수치 (${unitOf(d.option)})`;
     const val = field(range(), set("value", input({type: "number", step: "0.1", inputMode: "decimal", value: d.value == null ? "" : num(Math.abs(d.value))}), n));
     const opt = set("option", optionSelect(d.option, "옵션을 골라 주세요"), v => v || null); const part = set("part", select([["", "골라 주세요"], ...PARTS.map(p => [p, p])], d.part || ""), v => v || null);
     [opt, part].forEach(e => e.addEventListener("input", () => { val.firstChild.textContent = range(); }));
@@ -291,7 +291,7 @@
     else box.appendChild(mk("div", "shot none", "캡처 없음"));
     const head = mk("div", "tip-head"), name = mk("h3", "tip-name"), val = mk("div", "val");
     name.append(it.option); if (TIERS.includes(it.tier)) name.append(" ", tierMark(it.tier)); val.append(mk("span", "vnum", signed(it.option, it.value)), mk("span", "unit", unitOf(it.option))); head.append(name, val);
-    const q = mk("div", "lot-q"); if (isTool(it.part)) q.append(mk("span", "dim", o.tool ? "도구 전용 옵션" : `도구 (옷은 최대 ${o.hi}%)`)); else q.append(gaugeEl(it.option, it.value, true), numUnit(mk("span"), "품질 " + (quality(it.option, it.value) * 100).toFixed(1) + "%"));
+    const q = mk("div", "lot-q"); if (isTool(it.part)) q.append(mk("span", "dim", o.tool ? "도구 전용 옵션" : specOf(it.option, it.part) ? `도구 (최대 ${specOf(it.option, it.part).hi}%)` : `도구 (옷은 최대 ${o.hi}%)`)); else q.append(gaugeEl(it.option, it.value, true), numUnit(mk("span"), "품질 " + (quality(it.option, it.value) * 100).toFixed(1) + "%"));
     const cloth = [it.name, G[it.gender]].filter(Boolean).join(", "), meta = mk("div", "minor");
     if (it.part) meta.append(mk("span", "tag part", it.part)); meta.append(mk("span", "tag", o.job)); if (it.valid === 1) meta.append(mk("span", "valid yes", "유효옵"));
     if (cloth) { const c = mk("span", "cloth", cloth); c.title = cloth; meta.append(c); }

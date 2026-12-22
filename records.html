@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>뽑기 기록 · 옷 연성 옵션 계산기</title>
+<title>확률·통계 · 옷 연성 옵션 계산기</title>
 <link rel="icon" href="data:,">
-<meta name="description" content="옷 연성 옵션 계산기가 통계 자료로 쓰는 뽑기 기록과 품질 분포 그래프입니다.">
+<meta name="description" content="연성 옵션의 공식 확률표와, 직접 뽑은 기록을 비교한 통계입니다.">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-700.css">
 <script src="theme.js?v=cdc083d3"></script>
-<link rel="stylesheet" href="style.css?v=785fd7bd">
+<link rel="stylesheet" href="style.css?v=e6122bd8">
 </head>
 <body>
 <aside class="promo" aria-label="홍보">
@@ -23,7 +23,7 @@
   <div class="topnav-in">
     <a class="tab" href="./">메인</a>
     <a class="tab" href="calc.html">옵션 계산기</a>
-    <a class="tab" href="records.html" aria-current="page">뽑기 기록</a>
+    <a class="tab" href="records.html" aria-current="page">확률·통계</a>
     <a class="tab" href="simulation.html">시뮬레이션</a>
     <a class="tab" href="tiers.html">티어 리스트</a>
   </div>
@@ -31,17 +31,35 @@
 </nav>
 <main class="wrap">
   <header class="page-head">
-    <h1>뽑기 기록</h1>
-    <p id="sub">기록을 불러오는 중입니다.</p>
+    <h1>확률·통계</h1>
+    <p>봉누도가 공개한 연성 옵션 확률과, 직접 뽑은 기록을 함께 봅니다.</p>
   </header>
-  <div class="facts" id="facts"></div>
+
+  <section class="sec" aria-labelledby="h-odds">
+    <div class="sec-head"><h2 id="h-odds">공식 확률표</h2>
+      <div class="tools">
+        <select id="oddsJob" class="ctl sm" aria-label="직업"><option value="">모든 직업</option></select>
+        <div class="seg" id="oddsKind" role="group" aria-label="옷과 도구"><button type="button" data-v="cloth" aria-pressed="true">옷</button><button type="button" data-v="tool" aria-pressed="false">도구</button></div>
+      </div>
+    </div>
+    <p class="sec-sub" id="oddsSub"></p>
+    <div class="tbl-wrap"><table id="odds"></table></div>
+    <p class="sec-sub">출처: <a href="https://bongnudo.com/wiki/probability" target="_blank" rel="noopener">봉누도 공식 확률표</a> (2026년 12월 16일 수정본)</p>
+  </section>
+
+  <section class="sec" aria-labelledby="h-cmp">
+    <div class="sec-head"><h2 id="h-cmp">공식 확률과 통계 비교</h2></div>
+    <p class="sec-sub" id="cmpSub">통계 자료를 불러오는 중입니다.</p>
+    <div class="facts" id="facts"></div>
+    <div id="cmp"></div>
+  </section>
 
   <section class="sec" aria-labelledby="h-chart">
     <div class="sec-head"><h2 id="h-chart">품질 1% 단위로 본 기록</h2></div>
     <p class="legend">
       <span><i></i>하위 절반에서 나온 기록</span>
       <span><i class="hi"></i>상위 절반에서 나온 기록</span>
-      <span><i class="dash"></i>추정한 방식대로라면 나와야 하는 비율</span>
+      <span><i class="dash"></i>공식 확률대로라면 나와야 하는 비율</span>
     </p>
     <div id="chart"></div>
     <p class="readout" id="readout">그래프에 마우스를 올리거나 손가락을 대면 그 품질의 기록과 확률이 보입니다.</p>
@@ -76,22 +94,22 @@
       </table>
     </div>
   </section>
-  <footer class="foot">비공식 팬 계산기입니다. 기록은 직접 뽑은 결과를 모은 것이며, 계산기가 수치의 나올 확률을 추정하는 데 씁니다.</footer>
+  <footer class="foot">비공식 팬 계산기입니다. 기록은 직접 뽑은 결과를 모은 것이며, 공식 확률과 견주어 보는 데만 씁니다.</footer>
 </main>
 
-<script src="options.js?v=be208806"></script>
+<script src="options.js?v=b79627df"></script>
 <script>
 (function () {
   const $ = id => document.getElementById(id);
   const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const state = {kind: "", tier: ""};
-  let recs = [];
+  let recs = [], raw = [];
 
   [...new Set(RAW.map(r => r[0]))].forEach(j => $("job").add(new Option(j, j)));
 
-  /* ── 품질 1% 단위 그래프: 막대 = 실제 기록, 점선 = 추정한 방식의 예상 ── */
+  /* ── 품질 1% 단위 그래프: 막대 = 실제 기록, 점선 = 공식 확률대로일 때의 비율 ── */
   function drawChart() {
-    const M = MODEL, box = $("chart"); box.innerHTML = "";
+    const M = buildModel(raw), box = $("chart"); box.innerHTML = "";
     if (!M) return;
     const NS = "http://www.w3.org/2000/svg", W = 960, H = 330, L = 44, R = 10, T = 22, B = 34, pw = W - L - R, ph = H - T - B;
     const el = (tag, at, text) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (text != null) e.textContent = text; return e; };
@@ -106,17 +124,47 @@
     M.raw.forEach((c, i) => { if (c) svg.appendChild(el("rect", {x: X(i) + 1, y: Y(c / M.n), width: pw / 100 - 2, height: T + ph - Y(c / M.n), fill: color(i), opacity: .62})); });
     svg.appendChild(el("line", {x1: X(M.cut), x2: X(M.cut), y1: T - 6, y2: T + ph, stroke: "var(--faint)", "stroke-width": 1}));
     svg.appendChild(el("text", {x: X(M.cut) + 8, y: T + 4, class: "lbl"}, "최대치의 절반"));
-    [[0, M.cut], [M.cut, 100]].forEach(([a, b]) => svg.appendChild(el("line", {x1: X(a) + 2, x2: X(b) - 2, y1: Y(M.d[a]), y2: Y(M.d[a]), stroke: "var(--text)", "stroke-width": 1.6, "stroke-dasharray": "6 5", opacity: .75})));
+    [[0, 25], [25, 50], [50, 75], [75, 100]].forEach(([a, b]) => svg.appendChild(el("line", {x1: X(a) + 2, x2: X(b) - 2, y1: Y(M.d[a]), y2: Y(M.d[a]), stroke: "var(--text)", "stroke-width": 1.6, "stroke-dasharray": "6 5", opacity: .75})));
     const cur = el("line", {y1: T, y2: T + ph, stroke: "var(--text)", "stroke-width": 1, visibility: "hidden"}); svg.appendChild(cur);
     const show = e => {
       const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W;
       const i = Math.min(Math.max(Math.floor((x - L) / pw * 100), 0), 99);
       cur.setAttribute("x1", X(i + 0.5)); cur.setAttribute("x2", X(i + 0.5)); cur.setAttribute("visibility", "visible");
-      $("readout").textContent = `품질 ${i}~${i + 1}%: 기록 ${M.raw[i]}회, 추정 확률 ${pct(M.d[i], 2)}. 품질 ${i}% 이상이 나올 확률은 약 ${pct(M.tail[i], 1)}입니다.`;
+      $("readout").textContent = `품질 ${i}~${i + 1}%: 기록 ${M.raw[i]}회, 공식 확률 ${pct(M.d[i], 2)}. 품질 ${i}% 이상이 나올 확률은 약 ${pct(M.tail[i], 1)}입니다.`;
     };
     svg.addEventListener("pointermove", show); svg.addEventListener("pointerdown", show);
     box.appendChild(svg);
   }
+
+  /* ── 공식 확률표: 옷은 직업별, 도구는 도구별로 묶는다 ── */
+  let kind = "cloth";
+  function drawOdds() {
+    const t = $("odds"), job = $("oddsJob").value, tool = kind === "tool", n = raw.length; t.innerHTML = "";
+    $("oddsJob").hidden = tool;
+    $("oddsSub").textContent = tool ? "2026 크리스마스 도구의 확률입니다. 도구의 옵션은 도구를 얻을 때 정해지고 다시 뽑을 수 없습니다."
+      : "연성석과 감정 보석, 머리·상의·하의·신발의 확률이 모두 같습니다. 범위 아래 숫자는 옵션이 나왔을 때 수치가 그 범위에 들 확률입니다.";
+    const head = t.createTHead().insertRow();
+    ["옵션", "나올 확률", ...BAND_NAMES, ...(tool ? [] : ["뽑기 기록"])].forEach((h, i) => head.appendChild(mk("th", i ? "n" : "", h)));
+    const body = t.createTBody(), groups = tool ? TOOLS.map(p => [p, Object.keys(TOOL_ODDS[p]), p]) : [...new Set(RAW.map(r => r[0]))].filter(j => !job || j === job).map(j => [j, RAW.filter(r => r[0] === j).map(r => r[1])]);
+    groups.forEach(([name, opts, part]) => {
+      const g = body.insertRow(); g.className = "grp"; g.appendChild(mk("th", "", tool ? "크리스마스 " + name : name));
+      numUnit(g.insertCell(), +opts.reduce((s, o) => s + specOf(o, part).prob, 0).toFixed(2) + "%").classList.add("n"); g.insertCell().colSpan = tool ? 4 : 5;
+      opts.forEach(o => {
+        const s = specOf(o, part), tr = body.insertRow(), bs = bandsOf(o, part);
+        tr.insertCell().textContent = o; numUnit(tr.insertCell(), s.prob + "%").classList.add("n");
+        if (!bs.length) { const c = tr.insertCell(); c.colSpan = 4; c.className = "n"; c.textContent = "항상 2번 (100%)"; }
+        bs.forEach((b, i) => { const c = tr.insertCell(); c.className = "n band" + (i > 1 ? " hi" : ""); c.append(mk("span", "", bandText(b, s.neg)), mk("b", "", pctShort(b.p))); });
+        if (!tool) { const c = tr.insertCell(), k = raw.filter(r => r.o === o).length; c.className = "n band"; c.append(mk("span", "", n ? k + "회" : "-"), mk("small", "", n ? `예상 ${(n * s.prob / 100).toFixed(1)}회` : "")); }
+      });
+    });
+  }
+  [...new Set(RAW.map(r => r[0]))].forEach(j => $("oddsJob").add(new Option(j, j)));
+  $("oddsJob").addEventListener("change", drawOdds);
+  $("oddsKind").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    kind = b.dataset.v; $("oddsKind").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false")); drawOdds();
+  });
+  drawOdds();
 
   /* ── 전체 기록 표 ── */
   function draw() {
@@ -153,7 +201,7 @@
   }));
 
   fetch("stats.json?t=" + Date.now()).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => {
-    setStats(d.records);
+    raw = cleanRecords(d.records);
     recs = (d.records || []).map((r, i) => {
       const o = OPTIONS[r.o];
       return {i: i + 1, t: r.t, o: r.o, v: r.v, q: r.q, known: !!o, job: o ? o.job : "-", neg: o ? o.neg : false,
@@ -162,12 +210,13 @@
     if (!recs.length) throw 0;
     const n = recs.length, hi = recs.filter(r => r.high).length, qs = recs.map(r => r.q).sort((a, b) => a - b);
     const avg = qs.reduce((a, b) => a + b, 0) / n, med = n % 2 ? qs[(n - 1) / 2] : (qs[n / 2 - 1] + qs[n / 2]) / 2;
-    $("sub").textContent = `직접 뽑은 결과 ${n}회입니다. 계산기는 이 기록으로 수치가 나올 확률을 추정합니다. 마지막으로 ${d.updated || "-"}에 갱신했습니다.`;
+    $("cmpSub").textContent = `직접 뽑은 결과 ${n}회를 공식 확률과 나란히 놓았습니다. 기록이 적은 범위는 우연히 차이가 날 수 있습니다. 마지막으로 ${d.updated || "-"}에 갱신했습니다.`;
+    $("cmp").replaceChildren(compareEl(raw)); drawOdds();
     const facts = $("facts");
     [[n + "회", "뽑기 기록", ""], [pct((n - hi) / n, 1), `하위 절반 ${n - hi}회`, "lo"], [pct(hi / n, 1), `상위 절반 ${hi}회`, "hi"], [pct(avg, 1), "평균 품질", ""], [pct(med, 1), "품질 중앙값", ""]].forEach(([v, l, c]) => {
       const f = mk("div", "fact" + (c ? " " + c : "")); f.append(numUnit(mk("strong"), v), mk("span", "", l)); facts.appendChild(f); });
     drawChart(); draw();
-  }).catch(() => { $("sub").textContent = "기록을 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요."; });
+  }).catch(() => { $("cmpSub").textContent = "기록을 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요."; });
 })();
 </script>
 </body>

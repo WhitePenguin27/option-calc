@@ -27,7 +27,7 @@ const RAW = [
 ];
 const OPTIONS = {};
 RAW.forEach((r, i) => { OPTIONS[r[1]] = {job: r[0], name: r[1], prob: r[2], lo: 0.1, hi: r[3], neg: !!r[4], idx: i}; });
-// 도구에만 붙는 옵션. 나올 확률과 최대치를 몰라 위 표(확률 계산, 시뮬레이션)에는 넣지 않고, 티어 리스트와 거래 게시판에서만 쓴다
+// 도구에만 붙는 옵션. 옷에는 나오지 않아 위 표(옷 확률 계산, 시뮬레이션)에는 넣지 않는다. 값은 항상 2번이다
 const TOOL_ONLY = [{job: "광부", name: "바위마다 정타", unit: "번", lo: 1}];
 TOOL_ONLY.forEach(t => { OPTIONS[t.name] = {...t, prob: null, hi: null, neg: false, tool: true, idx: RAW.length}; });
 const unitOf = name => OPTIONS[name] && OPTIONS[name].unit || "%";
@@ -35,7 +35,7 @@ const unitOf = name => OPTIONS[name] && OPTIONS[name].unit || "%";
 const NAMES = [...new Set(RAW.map(r => r[0]))].flatMap(j => [...RAW.filter(r => r[0] === j).map(r => r[1]), ...TOOL_ONLY.filter(t => t.job === j).map(t => t.name)]);
 
 /* ───────── 부위와 도구 ───────── */
-// 위 표의 최대치는 옷 기준이다. 도구는 더 높게 나올 수 있고 최대치를 아직 모르므로, 100%까지 받고 품질은 계산하지 않는다.
+// 위 표의 최대치는 옷 기준이다. 도구의 공식 최대치는 아래 TOOL_ODDS 에 있지만, 표에 없는 도구가 나올 수도 있어 판매글 수치는 100%까지 받는다.
 const CLOTHES = ["머리", "상의", "하의", "신발"], TOOLS = ["곡괭이", "삽", "낚시대", "도끼"], PARTS = [...CLOTHES, ...TOOLS];
 const isTool = part => TOOLS.includes(part), maxOf = (name, part) => isTool(part) || OPTIONS[name].tool ? 100 : OPTIONS[name].hi;
 const PART_WORDS = [["머리", /모자|뿔|비니|헬멧|머리띠|가발|베레|캡(?![가-힣])|햇(?![가-힣])|두건/g], ["신발", /부츠|슈즈|스니커즈|신발|운동화|런닝화|워커|구두|샌들|슬리퍼|로퍼|힐(?![가-힣])/g],
@@ -54,44 +54,79 @@ function quality(name, value) {
   if (!o || o.tool || value == null || isNaN(value)) return null;
   return (Math.abs(value) - o.lo) / (o.hi - o.lo);
 }
-// 상위 절반(최대치의 절반 초과)에서 나온 수치인지
+// 상위 절반(셋째, 넷째 범위)에서 나온 수치인지
 const isHigh = (name, v) => Math.abs(v) > OPTIONS[name].hi / 2 + 1e-9;
 
-// ── 수치가 뽑히는 방식 (통계 자료로 추정한 모델) ──
-// 게임에는 "나올 확률"과 "최소 ~ 최대"만 표시되지만, 뽑기 기록을 보면
-//   · 수치는 0.1 단위로 나오고
-//   · 하위 절반(최소 ~ 최대의 절반)에서 약 90%, 상위 절반(최대의 절반 초과 ~ 최대)에서 약 10%가 나오며
-//   · 각 절반 안에서는 수치가 고르게 나온다.
-// 상위 절반이 나올 비율(P_HIGH)은 통계 자료에서 계산하므로 기록이 늘면 자동으로 바뀐다.
-let QS = [], MODEL = null, P_HIGH = 0.10, STAT_N = 0, STAT_HIGH = 0;
-function buildModel(qs) {                          // 그래프용: 품질 1% 단위 실제 기록(raw)과 모델 예상(d)
-  const n = qs.length, raw = Array(100).fill(0);
-  qs.forEach(q => raw[Math.min(Math.max(Math.floor(q * 100 + 1e-6), 0), 99)]++);
-  const d = raw.map((_, i) => (i < 50 ? 1 - P_HIGH : P_HIGH) / 50);
-  const tail = Array(101).fill(0);
-  for (let i = 99; i >= 0; i--) tail[i] = tail[i + 1] + d[i];
-  return {n, raw, d, tail, cut: 50};
+// ── 공식 확률표 (https://bongnudo.com/wiki/probability) ──
+// 어떤 옵션이 나올지 먼저 정해지고, 그다음 네 범위 가운데 하나가 정해지며, 같은 범위 안의 값은 0.1 단위로 모두 같은 확률이다.
+// 네 범위는 최대치를 넷으로 나눈 것(0.1 단위 반올림)이고, 범위별 확률은 옵션에 따라 아래 두 가지 중 하나다.
+const OFFICIAL = {url: "https://bongnudo.com/wiki/probability", date: "2026년 12월 16일"};
+const WIDE = [0.40, 0.35, 0.18, 0.07], NARROW = [0.485, 0.485, 0.015, 0.015], BAND_NAMES = ["첫째 범위", "둘째 범위", "셋째 범위", "넷째 범위"];
+const WIDE_OPTIONS = new Set(["곡괭이질 시간 감소", "피해 +1 확률", "미끼 아낄 확률", "농사 동작 시간 감소", "가꾸기 뜰 확률", "기술 확인 뜰 확률", "시공 시간 감소",
+  "봉투 꺼내기, 싣기 시간 감소", "던지기 힘 차는 시간 감소", "물통 최대량 증가", "물 채우는 시간 감소", "분사 물 사용량 감소", "닦는 범위 증가", "조리 시간 감소",
+  "소음 감소", "집 안 뒤지기 시간 감소", "우편함 털이 시간 감소", "드릴 시간 감소", "기력 회복량 증가"]);
+// 2026 크리스마스 도구: 옵션 → [나올 확률(%), 최대치]. 범위별 확률은 모두 NARROW
+const TOOL_ODDS = {
+  "곡괭이": {"광석 하나 더 확률": [45, 5], "노다지 확률 증가": [45, 60], "바위마다 정타": [10, 2]},
+  "삽": {"약초 하나 더 확률": [25, 5], "캐는 시간 감소": [25, 30], "산삼 확률 증가": [25, 30], "산삼 한 뿌리 더 확률": [25, 35]},
+  "낚시대": {"물고기 한 마리 더 확률": [25, 5], "입질 대기 시간 감소": [25, 10], "대물 확률 증가": [25, 25], "초대물 확률": [25, 50]},
+  "도끼": {"나무 하나 더 확률": [30, 5], "한 방 확률": [30, 10], "고목 확률": [30, 2], "피해 +1 확률": [10, 80]},
+};
+// 부위에 맞는 공식 값 {prob, lo, hi, w}. 표에 없는 조합이면 null
+function specOf(name, part) {
+  const o = OPTIONS[name];
+  if (!o) return null;
+  if (isTool(part)) { const t = TOOL_ODDS[part][name]; return t ? {prob: t[0], lo: o.lo, hi: t[1], neg: o.neg, w: o.tool ? null : NARROW} : null; }
+  return o.tool ? null : {prob: o.prob, lo: o.lo, hi: o.hi, neg: o.neg, w: WIDE_OPTIONS.has(name) ? WIDE : NARROW};
 }
-function setStats(records) {
-  const rs = (records || []).filter(r => OPTIONS[r.o] && !OPTIONS[r.o].tool && typeof r.v === "number" && typeof r.q === "number");
-  STAT_N = rs.length; STAT_HIGH = rs.filter(r => isHigh(r.o, r.v)).length;
-  if (STAT_N) P_HIGH = Math.min(Math.max(STAT_HIGH, 0.5) / STAT_N, 0.99);
-  QS = rs.map(r => r.q);
-  MODEL = QS.length ? buildModel(QS) : null;
+// 네 범위: from ~ to 는 0.1 단위 개수(0.1% → 1), p 는 그 범위가 나올 확률
+function bandsOf(name, part) {
+  const s = specOf(name, part);
+  if (!s || !s.w) return [];
+  let from = 1;
+  return s.w.map((p, i) => { const to = Math.round(s.hi * 10 * (i + 1) / 4 + 1e-9), b = {from, to, p}; from = to + 1; return b; });
 }
+const bandIndex = (name, value, part) => { const k = Math.round(Math.abs(value) * 10); return Math.max(bandsOf(name, part).findIndex(b => k <= b.to), 0); };
 // 이 수치 이상이 나올 확률
-function pValueAtLeast(name, value) {
-  const o = OPTIONS[name], half = Math.round(o.hi * 5), all = half * 2;      // 절반마다 0.1 단위 수치 개수
-  const k = Math.min(Math.max(Math.round(Math.abs(value) * 10), 1), all);     // 0.1 → 1, 최대치 → all
-  if (k <= half) return {p: P_HIGH + (1 - P_HIGH) * (half - k + 1) / half, high: false, exact: (1 - P_HIGH) / half};
-  return {p: P_HIGH * (all - k + 1) / half, high: true, exact: P_HIGH / half};
+function pValueAtLeast(name, value, part) {
+  const bs = bandsOf(name, part), k = Math.min(Math.max(Math.round(Math.abs(value) * 10), 1), bs[3].to);
+  let p = 0, band = 0;
+  bs.forEach((b, i) => { if (k <= b.to) p += b.p * (b.to - Math.max(k, b.from) + 1) / (b.to - b.from + 1); if (k >= b.from) band = i; });
+  return {p: Math.min(p, 1), band, high: band > 1};
+}
+// 옵션 하나의 값을 공식 확률대로 뽑는다
+function rollValue(name) {
+  const bs = bandsOf(name); let u = Math.random(), i = 0;
+  while (i < 3 && u >= bs[i].p) u -= bs[i++].p;
+  return (bs[i].from + Math.floor(Math.random() * (bs[i].to - bs[i].from + 1))) / 10;
+}
+
+// ── 통계 자료 (직접 뽑은 기록) ── 계산에는 쓰지 않고, 공식 확률과 맞는지 견주어 보는 데만 쓴다.
+const cleanRecords = records => (records || []).filter(r => OPTIONS[r.o] && !OPTIONS[r.o].tool && typeof r.v === "number" && typeof r.q === "number");
+// 그래프용: 품질 1% 단위 실제 기록(raw)과, 그 옵션들이 공식 확률대로 나왔을 때의 비율(d)
+function buildModel(records) {
+  const rs = cleanRecords(records), n = rs.length, raw = Array(100).fill(0), w = [0, 0, 0, 0];
+  if (!n) return null;
+  rs.forEach(r => { raw[Math.min(Math.max(Math.floor(r.q * 100 + 1e-6), 0), 99)]++; specOf(r.o).w.forEach((p, i) => { w[i] += p / n; }); });
+  const d = raw.map((_, i) => w[Math.floor(i / 25)] / 25), tail = Array(101).fill(0);
+  for (let i = 99; i >= 0; i--) tail[i] = tail[i + 1] + d[i];
+  return {n, raw, d, tail, w, cut: 50};
+}
+// 범위별 확률이 같은 옵션끼리 묶어 공식 확률과 기록을 나란히 센다
+function compareStats(records) {
+  const rs = cleanRecords(records);
+  return [["높은 수치가 비교적 잘 나오는 옵션", WIDE], ["높은 수치가 드문 옵션", NARROW]].map(([title, w]) => {
+    const mine = rs.filter(r => specOf(r.o).w === w), cnt = [0, 0, 0, 0];
+    mine.forEach(r => cnt[bandIndex(r.o, r.v)]++);
+    return {title, w, cnt, n: mine.length, kinds: RAW.filter(r => specOf(r[1]).w === w).length};
+  });
 }
 
 /* ───────── 표시 형식 ───────── */
 const num = v => (+v.toFixed(2)).toString();
 const pct = (p, d) => (p * 100).toFixed(d == null ? (p < 0.001 ? 3 : p < 0.01 ? 2 : 1) : d) + "%";
 // 옵션의 수치 범위 글자: "0.1 ~ 8%", 감소형은 "−0.1 ~ −7%"
-const rangeText = o => o.tool ? "도구 전용, 최대치 모름" : (o.neg ? "−" : "") + o.lo + " ~ " + (o.neg ? "−" : "") + o.hi + "%";
+const rangeText = o => o.tool ? "도구 전용, 항상 2번" : (o.neg ? "−" : "") + o.lo + " ~ " + (o.neg ? "−" : "") + o.hi + "%";
 function money(man) {              // 만원 단위
   man = Math.round(man);
   if (man >= 10000) { const e = Math.floor(man / 10000), r = Math.round((man % 10000) / 100) * 100;
@@ -108,33 +143,49 @@ function numUnit(el, text) {
   return el;
 }
 
-/* ───────── 두 구간 게이지 (계산 결과 카드와 뽑기 기록 표가 함께 씀) ───────── */
-// 최소 ~ 최대를 한 줄로 놓고 최대치의 절반에서 나눈다. 왼쪽 = 하위 절반, 오른쪽 = 상위 절반.
-const splitPos = o => (o.hi / 2 - o.lo) / (o.hi - o.lo);        // 나뉘는 위치 (0 ~ 1)
+const pctShort = p => +(p * 100).toFixed(1) + "%";      // 40%, 48.5%
+const bandText = (b, neg) => `${neg ? "−" : ""}${num(b.from / 10)} ~ ${num(b.to / 10)}%`;
+
+/* ───────── 네 범위 게이지 (계산 결과 카드와 기록 표가 함께 씀) ───────── */
+// 최소 ~ 최대를 한 줄로 놓고 공식 확률표의 네 범위로 나눈다. 앞의 둘 = 하위 절반(민트), 뒤의 둘 = 상위 절반(호박).
 function gaugeEl(name, value, mini) {
   const o = OPTIONS[name], mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-  const q = Math.min(Math.max(quality(name, value), 0), 1), pos = q * 100, split = splitPos(o) * 100, high = isHigh(name, value);
+  const q = Math.min(Math.max(quality(name, value), 0), 1), pos = q * 100, bs = bandsOf(name), at = bandIndex(name, value), high = at > 1;
+  const cut = [0, ...bs.map(b => (b.to / 10 - o.lo) / (o.hi - o.lo) * 100)];
   const g = mk("div", "gauge" + (mini ? " mini" : "") + (high ? " hi" : " lo"));
   g.setAttribute("role", "img");
-  g.setAttribute("aria-label", `품질 ${pos.toFixed(1)}%, ${high ? "상위" : "하위"} 절반 구간`);
-  const track = mk("div", "g-track"), zl = mk("i", "g-zone lo"), zh = mk("i", "g-zone hi"), fl = mk("i", "g-fill lo");
-  zl.style.width = `calc(${split}% - 1px)`; zh.style.left = `calc(${split}% + 1px)`;
-  fl.style.width = `min(${pos}%, calc(${split}% - 1px))`;
-  track.append(zl, zh, fl);
-  if (high) {
-    const fh = mk("i", "g-fill hi"); fh.style.left = `calc(${split}% + 1px)`; fh.style.width = `max(0px, calc(${pos - split}% - 1px))`;
-    track.appendChild(fh);
-  }
+  g.setAttribute("aria-label", `품질 ${pos.toFixed(1)}%, ${BAND_NAMES[at]} ${bandText(bs[at], o.neg)}, 이 범위가 나올 확률 ${pctShort(bs[at].p)}`);
+  const track = mk("div", "g-track"), zones = mk("div", "g-zones"), scale = mk("div", "g-scale"), sign = o.neg ? "−" : "";
+  bs.forEach((b, i) => {
+    const l = cut[i], r = cut[i + 1], side = i > 1 ? "hi" : "lo", gap = i < 3 ? 2 : 0;
+    const z = mk("i", "g-zone " + side); z.style.left = l + "%"; z.style.width = `calc(${r - l}% - ${gap}px)`; track.appendChild(z);
+    if (pos > l || i === 0) { const f = mk("i", "g-fill " + side), full = pos >= r - 1e-6; f.style.left = l + "%"; f.style.width = full ? `calc(${r - l}% - ${gap}px)` : pos - l + "%"; track.appendChild(f); }
+    const t = mk("span", i === at ? "on" : ""); t.style.width = r - l + "%"; t.appendChild(mk("b", "", pctShort(b.p))); zones.appendChild(t);
+    if (i < 3) { const m = mk("span", "mid", sign + num(b.to / 10)); m.style.left = r + "%"; scale.appendChild(m); }
+  });
   if (mini) { g.appendChild(track); return g; }
   const mark = mk("b", "g-mark"); mark.style.left = pos + "%"; track.appendChild(mark);
-  const zones = mk("div", "g-zones");
-  const a = mk("span", high ? "" : "on", "하위 절반 "); a.style.width = split + "%"; a.appendChild(mk("b", "", "약 " + pct(1 - P_HIGH, 0)));
-  const b = mk("span", high ? "on" : "", "상위 절반 "); b.appendChild(mk("b", "", "약 " + pct(P_HIGH, 0)));
-  zones.append(a, b);
-  const sign = o.neg ? "−" : "", scale = mk("div", "g-scale");
-  const mid = mk("span", "mid", sign + num(o.hi / 2) + "%"); mid.style.left = split + "%";
-  scale.append(mk("span", "", sign + o.lo + "%"), mid, mk("span", "", sign + o.hi + "%"));
+  scale.prepend(mk("span", "", sign + o.lo)); scale.append(mk("span", "", sign + o.hi + "%"));
   g.append(zones, track, scale);
   return g;
+}
+
+/* ───────── 공식 확률과 뽑기 기록 비교 (계산기와 확률·통계 페이지가 함께 씀) ───────── */
+function compareEl(records) {
+  const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const box = mk("div", "cmp"), H = 120;
+  compareStats(records).forEach(c => {
+    const sec = mk("div", "cmp-half"), plot = mk("div", "cmp-plot"), top = Math.max(...c.w, ...c.cnt.map(x => c.n ? x / c.n : 0));
+    sec.append(mk("h3", "", c.title), mk("p", "", `옵션 ${c.kinds}종, 기록 ${c.n}회. 상위 절반이 나올 공식 확률은 ${pctShort(c.w[2] + c.w[3])}입니다.`));
+    c.w.forEach((p, i) => {
+      const real = c.n ? c.cnt[i] / c.n : 0, col = mk("div", "cmp-col" + (i > 1 ? " hi" : "")), bars = mk("div", "cmp-bars");
+      [["off", p], ["rec", real]].forEach(([k, v]) => { const b = mk("i", k); b.style.height = v / top * H + "px"; bars.appendChild(b); });
+      const a = mk("div", "", "공식 "), r = mk("div", "", "기록 "); a.appendChild(numUnit(mk("span"), pctShort(p))); r.appendChild(numUnit(mk("span"), pctShort(real)));
+      col.append(bars, mk("strong", "", BAND_NAMES[i]), a, r, mk("small", "", `${c.cnt[i]}회`)); plot.appendChild(col);
+    });
+    sec.appendChild(plot); box.appendChild(sec);
+  });
+  const key = mk("p", "cmp-key"), k1 = mk("span"), k2 = mk("span"); k1.append(mk("i", "off"), "공식 확률"); k2.append(mk("i", "rec"), "직접 뽑은 기록"); key.append(k1, k2);
+  const wrap = mk("div"); wrap.append(box, key); return wrap;
 }
 if (typeof module !== "undefined") module.exports = {RAW, OPTIONS, NAMES, PARTS, isTool, maxOf, unitOf, quality};      // 거래 게시판 서버(worker)가 같은 표를 씀

@@ -183,19 +183,19 @@ kbd{display:inline-block;background:var(--raise);border:1px solid var(--edge);bo
   .out{margin-left:0;text-align:left}
 }
 
-/* ── 두 구간 게이지: 최소 ~ 최대를 절반에서 나눠 보여 줌 ── */
+/* ── 네 범위 게이지: 공식 확률표의 범위대로 나눠 보여 줌 ── */
 .gauge{margin-top:16px}
 .g-zones{display:flex;margin-bottom:6px;font-size:12.5px;color:var(--faint)}
-.g-zones span{flex:none;white-space:nowrap}
+.g-zones span{flex:none;white-space:nowrap;text-align:center}
 .g-zones span.on{color:var(--soft)}
 .g-zones b{font-weight:600}
 .gauge.lo .g-zones span.on b{color:var(--mint)}
 .gauge.hi .g-zones span.on b{color:var(--amber)}
 .g-track{position:relative;height:14px}
 .g-zone,.g-fill{position:absolute;top:0;bottom:0}
-.g-zone.lo{left:0;background:var(--mint-deep)}
-.g-zone.hi{right:0;background:var(--amber-deep)}
-.g-fill.lo{left:0;background:var(--mint-fill)}
+.g-zone.lo{background:var(--mint-deep)}
+.g-zone.hi{background:var(--amber-deep)}
+.g-fill.lo{background:var(--mint-fill)}
 .g-fill.hi{background:var(--amber-fill)}
 .g-mark{position:absolute;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;transform:rotate(45deg);border:3px solid var(--panel);background:var(--mint-fill)}
 .gauge.hi .g-mark{background:var(--amber-fill)}
@@ -204,9 +204,7 @@ kbd{display:inline-block;background:var(--raise);border:1px solid var(--edge);bo
 .gauge.mini{flex:1;min-width:0;margin:0}
 .gauge.mini .g-track{height:8px}
 @media (prefers-reduced-motion:no-preference){
-  .tip.fresh .g-fill{animation:grow .5s cubic-bezier(.2,.7,.2,1) both;transform-origin:left}
   .tip.fresh .g-mark{animation:glide .5s cubic-bezier(.2,.7,.2,1) both}
-  @keyframes grow{from{transform:scaleX(0)}}
   @keyframes glide{from{left:0}}
 }
 
@@ -218,29 +216,36 @@ kbd{display:inline-block;background:var(--raise);border:1px solid var(--edge);bo
 .fact.lo .nu{color:var(--mint)}
 .fact.hi .nu{color:var(--amber)}
 
-/* ── 통계: 구간별 막대 (왼쪽 다섯 = 하위 절반, 오른쪽 다섯 = 상위 절반) ── */
-.zc{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}
-.zc-half{min-width:0}
-.zc-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 10px;min-height:54px;margin-bottom:8px;font-size:13.5px;color:var(--dim)}
-.zc-head strong{font-weight:700;color:var(--mint)}
-.zc-half.hi .zc-head strong{color:var(--amber)}
-.zc-head .nu{font-size:28px;line-height:1;color:var(--text)}
-.zc-plot{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;height:150px;border-bottom:1px solid var(--line)}
-.zc-col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:0}
-.zc-col .nu{margin-bottom:4px;font-size:15px;line-height:1}
-.zc-col i{display:block;width:100%;min-height:2px;background:var(--mint-fill)}
-.zc-half.hi .zc-col i{background:var(--amber-fill)}
-.zc-model{position:absolute;left:0;right:0;border-top:1.5px dashed var(--text);opacity:.6;pointer-events:none}
-.zc-x{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:7px;text-align:center}
-.zc-x div{font:600 13px/1.25 var(--num);color:var(--dim)}
-.zc-x small{display:block;margin-top:2px;font:400 11.5px/1.2 var(--sans);color:var(--faint)}
-.zc-note{display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px;margin-top:12px;font-size:12.5px;color:var(--dim)}
-.zc-note .dash{display:inline-block;width:22px;border-top:1.5px dashed var(--text);opacity:.6;vertical-align:middle;margin-right:6px}
-@media (max-width:520px){
-  .zc{gap:8px}
-  .zc-col .nu{font-size:13px}
-  .zc-x div{font-size:12px}
-}
+/* ── 공식 확률과 기록 비교: 빈 막대 = 공식, 채운 막대 = 기록 ── */
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:22px}
+.cmp-half{min-width:0}
+.cmp h3{font-size:15px;font-weight:700}
+.cmp p{margin-top:2px;font-size:13px;color:var(--dim)}
+.cmp-plot{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}
+.cmp-col{--c:var(--mint-fill);display:grid;justify-items:center;font-size:12.5px;color:var(--dim)}
+.cmp-col.hi{--c:var(--amber-fill)}
+.cmp-bars{display:flex;align-items:flex-end;justify-content:center;gap:4px;width:100%;height:124px;margin-bottom:8px;border-bottom:1px solid var(--line)}
+.cmp-bars i{flex:1;max-width:34px;min-height:2px}
+.cmp-bars .off{border:1.5px solid var(--c);border-bottom:0}
+.cmp-bars .rec{background:var(--c)}
+.cmp-col strong{margin-bottom:3px;font-weight:600;color:var(--soft)}
+.cmp-col .nu{font-size:17px;line-height:1.25;color:var(--text)}
+.cmp-col small{font-size:12px}
+.cmp-key{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:14px;font-size:12.5px;color:var(--dim)}
+.cmp-key i{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px;border:1.5px solid var(--dim)}
+.cmp-key .rec{background:var(--dim)}
+@media (max-width:640px){.cmp{grid-template-columns:1fr}}
+
+/* ── 공식 확률표 ── */
+#odds{margin-top:12px}
+#odds .grp th{padding-top:20px;font-size:15px;font-weight:700;color:var(--text)}
+#odds .grp td{padding-top:20px;border-bottom-color:var(--line)}
+#odds .grp td,#odds .grp th{border-bottom:1px solid var(--line)}
+#odds .band{font-size:13.5px;line-height:1.35}
+#odds .band b,#odds .band small{display:block;font-size:12.5px;font-weight:600;color:var(--mint)}
+#odds .band small{font-weight:400;color:var(--dim)}
+#odds .band.hi b{color:var(--amber)}
+@media (max-width:760px){#odds td:first-child,#odds .grp th{position:sticky;left:0;background:var(--ink);white-space:normal;min-width:116px}#odds th,#odds td{padding-inline:7px}}
 
 /* ── 접어 두는 항목 ── */
 .fold{border-top:1px solid var(--line)}
