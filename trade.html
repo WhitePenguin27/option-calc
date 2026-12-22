@@ -108,7 +108,8 @@
   function shareText(items, code) {
     const link = new URL("trade.html?seller=" + code, location.href).href, phone = (items.find(i => i.phone) || {}).phone;
     const head = [link, "", `**${items[0].nick} 판매 목록** (${items.length}개)`], tail = phone ? ["", `인게임 전화 ${phone}`] : [];
-    const lines = items.map(i => { const kind = [i.part, G[i.gender]].filter(Boolean).join(", "); return `* ${kind ? `[${kind}] ` : ""}${i.option} ${signed(i.option, i.value)}${unitOf(i.option)} / ${priceText(i.price)}`; });
+    const order = i => NAMES.indexOf(i.option), sorted = [...items].sort((a, b) => order(a) - order(b) || Math.abs(b.value) - Math.abs(a.value));      // 옵션 표 순서라 같은 직업, 같은 옵션끼리 모인다
+    const lines = sorted.map(i => `* [${[OPTIONS[i.option].job, i.part, G[i.gender]].filter(Boolean).join(", ")}] ${i.option} ${signed(i.option, i.value)}${unitOf(i.option)} / ${priceText(i.price)}`);
     let n = lines.length; const make = () => [...head, ...lines.slice(0, n), ...(n < lines.length ? [`* 외 ${lines.length - n}개는 위 링크에서 볼 수 있습니다.`] : []), ...tail].join("\n");
     while (n > 1 && make().length > LIMIT) n--;
     return make();
