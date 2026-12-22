@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-700.css">
 <script src="theme.js?v=cdc083d3"></script>
-<link rel="stylesheet" href="style.css?v=5ebcb280">
+<link rel="stylesheet" href="style.css?v=2f49b059">
 </head>
 <body>
 <aside class="promo" aria-label="홍보">
@@ -63,6 +63,7 @@
 
 <script src="options.js?v=238179a8"></script>
 <script src="recognize.js?v=c3d43cc5"></script>
+<script src="autocapture.js?v=a589ebec"></script>
 <script src="api.js?v=69a665c9"></script>
 <script>
 (async function () {
@@ -99,6 +100,7 @@
 
   /* ───────── 판매글 올리기 ───────── */
   let drafts = [], reading = Promise.resolve(), pw, nick;
+  const capture = captureBox(f => addFiles([f]));       // 화면 전체 캡처는 아이템 창만 잘라 올린다
   const composeNote = mk("p", "note"), draftBox = mk("div", "drafts"), send = btn("primary", "판매글 등록", () => run(send, composeNote, submit));
   composeNote.setAttribute("role", "status");
   function buildCompose() {
@@ -116,7 +118,7 @@
     id.appendChild(field("닉네임", nick));
     if (!me) { pw = input({type: "password", maxLength: 64, autocomplete: "new-password"}); id.appendChild(field("비밀번호 (수정하거나 지울 때 필요)", pw)); }
     const foot = mk("div", "compose-foot"); foot.append(id, send);
-    box.append(drop, file, btn("text", "캡처 없이 직접 입력", () => { drafts.push({option: null, value: null, price: null, name: "", gender: null, memo: ""}); showDrafts(); }), draftBox, foot, composeNote);
+    box.append(drop, file, capture, btn("text", "캡처 없이 직접 입력", () => { drafts.push({option: null, value: null, price: null, name: "", gender: null, memo: ""}); showDrafts(); }), draftBox, foot, composeNote);
     showDrafts();
   }
   function itemForm(d, changed) {                      // 등록과 수정이 함께 쓰는 입력 칸. 값은 d 에 바로 담긴다.
@@ -160,7 +162,7 @@
     imgs.slice(0, room).forEach(f => {
       const d = {option: null, value: null, price: null, name: "", gender: null, memo: "", reading: true}; drafts.push(d);
       reading = reading.then(async () => {
-        try { const img = await loadImage(f); d.blob = await shrink(img); d.url = URL.createObjectURL(d.blob); showDrafts(); Object.assign(d, await readCapture(img)); }
+        try { const img = cropItem(await loadImage(f)); if (!img) { drafts = drafts.filter(x => x !== d); composeNote.className = "note err"; composeNote.textContent = NO_WINDOW; return showDrafts(); } d.blob = await shrink(img); d.url = URL.createObjectURL(d.blob); showDrafts(); Object.assign(d, await readCapture(img)); }
         catch (e) { if (!d.blob) { drafts = drafts.filter(x => x !== d); composeNote.className = "note err"; composeNote.textContent = "열 수 없는 이미지가 있어 뺐습니다."; } }
         d.reading = false; d.miss = !d.option || d.value == null; showDrafts();
       });

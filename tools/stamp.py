@@ -9,7 +9,7 @@ root = pathlib.Path(__file__).resolve().parent.parent
 for page in ("index.html", "records.html", "simulation.html", "tiers.html", "trade.html"):
     p = root / page
     s = p.read_text(encoding="utf-8")
-    for asset in ("theme.js", "style.css", "options.js", "recognize.js", "api.js"):
+    for asset in ("theme.js", "style.css", "options.js", "recognize.js", "autocapture.js", "api.js"):
         if asset + "?v=" not in s:
             continue
         v = hashlib.sha1((root / asset).read_bytes()).hexdigest()[:8]
