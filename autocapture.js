@@ -35,8 +35,18 @@ function findItemWindows(d, W, H) {
       for (let c = Math.round(a); c < b; c += 2, m++) if (lum(c, y) - lum(c, y + dir * k) > 14) run++; else { if (run >= long) hit += run; run = 0; }
       return (run >= long ? hit + run : hit) / m;
     };
+    // 창 안의 구분선이면 양옆 테두리가 그 위로도 이어진다. 오른쪽은 아이템 그림에 가릴 수 있어, 위아래 색만 다른 경계면인지도 본다
+    const inside = y => {
+      let l = 0, r = 0, m = 0, flat = 0, q = 0;
+      for (let v = Math.round(y - n * .15); v > y - n && v >= 0; v--, m++) {
+        if (Math.max(lum(L, v), lum(Math.min(W - 1, L + 1), v)) - lum(Math.min(W - 1, L + k + 2), v) > 14) l++;
+        if (Math.max(lum(R, v), lum(Math.max(0, R - 1), v)) - lum(Math.max(0, R - k - 1), v) > 14) r++;
+      }
+      for (let c = Math.round(L + n * .6); y >= k && c < R - n; c += 2, q++) if (Math.abs(lum(c, y - k) - lum(c, y)) < 9) flat++;
+      return m > 0 && l / m > .8 && (r / m > .6 || flat / q > .6);
+    };
     let t = null, b = null;
-    for (let y = Math.round(top - n * 2.8); y > top - n * 10 && y >= 0; y--) if (line(y, 1, L + n * .6, R - 2) > .45) { t = y; while (line(t - 1, 1, L + n * .6, R - 2) > .45) t--; break; }
+    for (let y = Math.round(top - n * 2.8); y > top - n * 10 && y >= 0; y--) if (line(y, 1, L + n * .6, R - 2) > .45 && !inside(y)) { t = y; while (line(t - 1, 1, L + n * .6, R - 2) > .45) t--; break; }
     const below = (from, to) => { for (let y = Math.round(from); y < to && y < H; y++) if (line(y, -1, L + 3, R - n * .5) > .7) return y; return null; };
     b = below(end + n * .1, end + n * 1.1);
     if (b != null) {                                   // 이 선 아래가 고르게 까만 판이면 장착·버리기 칸이 더 있다

@@ -147,12 +147,29 @@ async function readParts(img) {
   // 옷 이름: 창 맨 윗줄. 바로 뒤에 성별 표시(하늘색/분홍색)가 있다
   let name = "", gender = null;
   if (f.head != null) {
-    const a = Math.max(0, Math.round(f.head + n * .38)), b = Math.round(f.head + n * 1.22), l = Math.round(f.left + n * .3), r = Math.round(f.left + (f.right - f.left) * .74);
+    const l = Math.round(f.left + n * .3), wide = f.right - f.left;
+    const white = i => { const hi = Math.max(d[i], d[i + 1], d[i + 2]), lo = Math.min(d[i], d[i + 1], d[i + 2]); return lo > 165 && hi - lo < 45; };
+    // 이름은 위에서 첫 번째 흰 글자 줄. "2026 크리스마스"처럼 작은 색 글자가 그 위에 한 줄 더 있기도 하다
+    let a = null, b = null;
+    for (let y = Math.round(f.head + n * .3), gap = 0; y < f.head + n * 2 && y < H; y++) {
+      let m = 0; for (let x = l; x < f.left + wide * .55; x++) if (white(px(x, y))) m++;
+      if (m >= 2) { a ??= y; b = y; gap = 0; } else if (a != null && ++gap > n * .1) { if (b - a >= n * .22) break; a = b = null; gap = 0; }
+    }
+    if (a == null) { a = Math.round(f.head + n * .55); b = Math.round(f.head + n * 1.05); }
+    const over = a - f.head > n * .7, y0 = Math.max(0, a - Math.round(n * .15)), y1 = Math.min(H, b + Math.round(n * .2));
     const col = {m: [], f: []};
-    for (let x = l; x < r; x++) for (let y = a; y < b; y++) { const i = px(x, y); if (d[i + 2] > 150 && d[i + 2] - d[i] > 70 && d[i + 1] > 100) col.m.push(x); else if (d[i] > 190 && d[i] - d[i + 1] > 70 && d[i + 2] - d[i + 1] > 20) col.f.push(x); }
+    for (let x = l; x < f.left + wide * .74; x++) for (let y = y0; y < y1; y++) { const i = px(x, y); if (d[i + 2] > 150 && d[i + 2] - d[i] > 70 && d[i + 1] > 100) col.m.push(x); else if (d[i] > 190 && d[i] - d[i + 1] > 70 && d[i + 2] - d[i + 1] > 20) col.f.push(x); }
     gender = col.m.length >= 8 ? "m" : col.f.length >= 8 ? "f" : null;
-    const e = gender ? Math.min(...col[gender]) - 2 : Math.round(f.left + (f.right - f.left) * .66);
-    if (e - l > n) name = (await line(cut(l, a, e - l, b - a, INV))).replace(/[^0-9A-Za-z가-힣 ]/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);
+    // 글자가 끝나는 곳: 넓은 빈칸이 나오면 그 뒤는 아이템 그림이다
+    const lineEnd = (p, q, hit) => { let e = l; for (let x = l; x < f.left + wide * .66 && x - e < n * .6; x++) for (let y = p; y <= q; y++) if (hit(px(x, y))) { e = x; break; } return e + 3; };
+    const clean = t => t.replace(/[^0-9A-Za-z가-힣 ]/g, " ").replace(/\s+/g, " ").trim();
+    const e = gender ? Math.min(...col[gender]) - 2 : lineEnd(a, b, white);
+    if (e - l > n * .3) name = clean(await line(cut(l, y0, e - l, y1 - y0, INV)));
+    if (over && name) {
+      const p = Math.round(f.head + n * .25), q = a - Math.round(n * .08), z = lineEnd(p, q, i => Math.max(d[i], d[i + 1], d[i + 2]) > 150);
+      if (z - l > n) { const t = clean(await line(cut(l, p, z - l, q - p, "grayscale(1) invert(1) contrast(2.2) brightness(1.25)"))); if (/[가-힣]{2}/.test(t)) name = t + " " + name; }
+    }
+    name = name.replace(/곡.이(?![가-힣])/, "곡괭이").slice(0, 40);      // "괭"은 자주 틀리는 글자
   }
   return {option: score >= .62 ? option : null, value, name, gender};
 }
