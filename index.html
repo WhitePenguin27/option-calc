@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-700.css">
-<link rel="stylesheet" href="style.css?v=5f294cc1">
+<link rel="stylesheet" href="style.css?v=0e36f634">
 </head>
 <body>
 <aside class="promo" aria-label="홍보">
@@ -22,7 +22,9 @@
     <a class="tab" href="./" aria-current="page">옵션 계산기</a>
     <a class="tab" href="records.html">뽑기 기록</a>
     <a class="tab" href="simulation.html">시뮬레이션</a>
+    <a class="tab" href="tiers.html">티어 리스트</a>
   </div>
+  <a class="tab long" href="trade.html">거래 게시판 <small>옵션 옷 사고팔기</small></a>
 </nav>
 <main class="wrap">
   <header class="page-head">
@@ -122,7 +124,8 @@
   <footer class="foot">비공식 팬 계산기입니다. 확률표는 게임 안 표시 기준이며 게임 업데이트로 달라질 수 있습니다.</footer>
 </main>
 
-<script src="options.js?v=66d19959"></script>
+<script src="options.js?v=2003ce8a"></script>
+<script src="recognize.js?v=99670ec1"></script>
 <script>
 /* ───────── 계산 ───────── */
 function calc(name, value, rerollCost) {
@@ -132,64 +135,6 @@ function calc(name, value, rerollCost) {
   return {q, pOpt: o.prob / 100, pq, high: est.high, per, pulls: 1 / per, cost: rerollCost / per, inRange: q >= -1e-9 && q <= 1 + 1e-9};
 }
 
-/* ───────── 글자 인식 결과 해석 ───────── */
-const PCT = /([+\-–−]?)\s*(\d+(?:[.,]\d+)?)\s*%/g;
-const norm = s => s.replace(/[^0-9A-Za-z가-힣]/g, "");
-const NORM_NAMES = NAMES.map(n => [n, norm(n)]);
-function lcs(a, b) {
-  let prev = new Array(b.length + 1).fill(0);
-  for (let i = 1; i <= a.length; i++) {
-    const cur = [0];
-    for (let j = 1; j <= b.length; j++) cur[j] = a[i - 1] === b[j - 1] ? prev[j - 1] + 1 : Math.max(prev[j], cur[j - 1]);
-    prev = cur;
-  }
-  return prev[b.length];
-}
-function matchOption(line) {
-  const t = norm(line.replace(PCT, ""));
-  if (t.length < 3) return [null, 0];
-  let best = null, score = 0;
-  for (const [name, nn] of NORM_NAMES) {
-    let s = 2 * lcs(t, nn) / (t.length + nn.length);
-    if (t.includes(nn)) s = Math.max(s, 0.9 + 0.1 * nn.length / t.length);
-    if (s > score) { best = name; score = s; }
-  }
-  return [best, score];
-}
-function parseLines(lines) {
-  lines = lines.map(l => l.trim()).filter(Boolean);
-  const cands = lines.concat(lines.slice(0, -1).map((l, i) => l + " " + lines[i + 1]));
-  let best = null, score = 0, bi = -1;
-  cands.forEach((ln, i) => { const [n, s] = matchOption(ln); if (s > score + 1e-9) { best = n; score = s; bi = i; } });
-  if (score < 0.62) best = null;
-  let value = null;
-  const order = (bi >= 0 ? [cands[bi]] : []).concat(lines.slice().reverse());
-  for (const ln of order) {
-    const m = [...ln.matchAll(PCT)];
-    if (m.length) { value = parseFloat(m[m.length - 1][2].replace(",", ".")); break; }
-  }
-  if (value != null && best) value = fixValue(best, value);
-  return {option: best, value};
-}
-
-// 범위를 벗어난 수치 보정: "+9%"의 +를 숫자로 읽거나(99, 49) 소수점을 놓친(67) 경우
-function fixValue(name, v) {
-  const o = OPTIONS[name], ok = x => x >= o.lo - 1e-9 && x <= o.hi + 1e-9;
-  v = Math.abs(v);
-  if (!ok(v)) {
-    const plus = !o.neg && (/확률$/.test(name) || name === "깔끔 수당" || name === "기여 보너스");
-    const cands = [];
-    let t = String(v);
-    if (plus || o.neg) while (t.length > 1 && t[1] !== ".") { t = t.slice(1); cands.push(parseFloat(t)); }
-    cands.push(v / 10, v / 100);
-    const f = cands.find(x => !isNaN(x) && ok(x));
-    if (f != null) v = +f.toFixed(2);
-  }
-  return o.neg ? -v : v;
-}
-
-/* ───────── 표시 형식 ───────── */
-/* ═════════ 화면 ═════════ */
 /* ═════════ 화면 ═════════ */
 if (typeof document !== "undefined") (function () {
   const $ = id => document.getElementById(id);
@@ -371,28 +316,6 @@ if (typeof document !== "undefined") (function () {
   }).catch(() => { $("statsSub").textContent = "통계 자료를 불러오지 못했습니다. 확률은 대략적인 값으로 계산됩니다. 잠시 뒤 새로고침해 주세요."; });
 
   /* ── 스크린샷 인식 (Tesseract.js, 브라우저 안에서 처리) ── */
-  let workerP = null;
-  function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("load")); document.head.appendChild(s); }); }
-  function getWorker() {
-    if (!workerP) workerP = (async () => {
-      if (!window.Tesseract) await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js");
-      const w = await Tesseract.createWorker("kor");
-      await w.setParameters({tessedit_pageseg_mode: "6"});
-      return w;
-    })().catch(e => { workerP = null; throw e; });
-    return workerP;
-  }
-  function loadImage(file) { return new Promise((ok, no) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => { URL.revokeObjectURL(u); ok(im); }; im.onerror = no; im.src = u; }); }
-  function variant(img, mode) {          // 인식률을 높이려고 크기를 키우고, 밝기를 뒤집거나 옵션 줄 부근만 잘라 다시 읽음
-    const big = Math.max(img.width, img.height), k = Math.min(mode === "rgb" ? 2 : 3, 3200 / big);
-    const sy = mode === "band" ? img.height * 0.45 : 0, sh = mode === "band" ? img.height * 0.4 : img.height;
-    const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(sh * k);
-    const g = c.getContext("2d"); g.imageSmoothingQuality = "high";
-    if (mode !== "rgb") g.filter = "grayscale(1) invert(1) contrast(1.6)";
-    g.drawImage(img, 0, sy, img.width, sh, 0, 0, c.width, c.height);
-    return c;
-  }
-  function thumbOf(img) { const k = Math.min(1, 320 / img.width), c = document.createElement("canvas"); c.width = img.width * k; c.height = img.height * k; c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); return c.toDataURL("image/jpeg", 0.85); }
   let queue = Promise.resolve();
   function handleFiles(files) {
     const imgs = [...files].filter(f => f.type.startsWith("image/"));
@@ -405,13 +328,8 @@ if (typeof document !== "undefined") (function () {
     const it = {id: seq++, option: null, value: null}; thumbs[it.id] = thumbOf(img);
     try {
       status(`글자를 읽는 중… (${n}/${total}) 처음에는 인식 데이터를 내려받느라 조금 걸립니다.`);
-      const w = await getWorker();
-      for (const mode of ["rgb", "inv", "band"]) {
-        const {data} = await w.recognize(variant(img, mode));
-        const r = parseLines(data.text.split("\n"));
-        it.option = it.option || r.option; if (it.value == null) it.value = r.value;
-        if (it.option && it.value != null) break;
-      }
+      const r = await readCapture(img);
+      it.option = r.option; it.value = r.value;
       fix(it);
       status(it.option && it.value != null ? `읽었습니다: ${it.option} ${num(Math.abs(it.value))}%. 캡처와 맞는지 확인해 주세요.` : "일부를 읽지 못했습니다. 아래 카드에서 옵션 이름이나 수치를 눌러 직접 고쳐 주세요.", !(it.option && it.value != null));
     } catch (e) {

@@ -13,13 +13,18 @@
 - `index.html` 계산기
 - `records.html` 뽑기 기록 (품질 1% 단위 그래프, 전체 기록과 품질 막대)
 - `simulation.html` 연성 시뮬레이션 (직접 뽑아 보기, 원하는 옵션이 나올 때까지)
-- `options.js` 옵션 확률표, 확률 모델, 공용 계산 (세 페이지가 함께 사용)
+- `tiers.html` 옵션 티어 리스트 (유효옵, 티어, 코멘트. 관리자만 수정)
+- `trade.html` 거래 게시판 (캡처로 판매글 등록, 검색, 구매 요청)
+- `options.js` 옵션 확률표, 확률 모델, 공용 계산 (모든 페이지와 서버가 함께 사용)
+- `recognize.js` 캡처 글자 인식 (계산기와 거래 게시판이 함께 사용)
+- `api.js` 서버 주소와 디스코드 연동 (티어 리스트와 거래 게시판이 함께 사용)
+- `worker/` 티어 리스트와 거래 게시판의 서버 (Cloudflare Worker + D1)
 - `style.css` 공용 스타일
 - `stats.json` 통계 자료(뽑기 기록)
 
 ## 고친 뒤 올리기 전에
 
-`style.css` 나 `options.js` 를 고쳤으면 아래를 실행합니다. 세 HTML 이 부르는 주소 뒤의 `?v=` 값이 바뀌어, 방문자 브라우저가 예전 파일을 붙들고 있지 않게 됩니다.
+`style.css`, `options.js`, `recognize.js`, `api.js` 를 고쳤으면 아래를 실행합니다. HTML 이 부르는 주소 뒤의 `?v=` 값이 바뀌어, 방문자 브라우저가 예전 파일을 붙들고 있지 않게 됩니다.
 
 ```
 python tools/stamp.py
@@ -32,3 +37,47 @@ python tools/stamp.py
 ```
 python tools/export_stats.py "옵션 확률표.xlsx" stats.json
 ```
+
+## 서버 처음 올리기
+
+티어 리스트와 거래 게시판은 서버가 있어야 동작합니다. Cloudflare 무료 요금제로 충분하며 카드 등록은 필요 없습니다. 명령은 모두 `worker` 폴더에서 실행합니다.
+
+1. **디스코드 앱 만들기** (https://discord.com/developers/applications)
+   - New Application 으로 앱을 만들고, OAuth2 화면에서 Client ID 와 Client Secret 을, Bot 화면에서 Token 을 챙깁니다.
+   - 알림용 디스코드 서버를 하나 정해 봇을 초대합니다. 권한은 "초대 코드 만들기(Create Invite)"가 필요합니다. 봇은 같은 서버에 있는 사람에게만 확실히 DM을 보낼 수 있어서, 연동한 사람을 이 서버에 자동으로 참가시킵니다.
+   - 디스코드 설정의 개발자 모드를 켜고, 서버를 우클릭해 서버 ID 를, 내 프로필을 우클릭해 내 사용자 ID 를 복사합니다.
+2. **서버 만들기**
+   ```
+   npm install
+   npx wrangler login
+   npx wrangler d1 create option-trade
+   ```
+   마지막 명령이 알려 주는 `database_id` 를 `wrangler.toml` 에 넣고 표를 만듭니다.
+   ```
+   npm run db:remote
+   npm run deploy
+   ```
+   끝나면 `https://option-trade.….workers.dev` 주소가 나옵니다.
+3. **비밀 값 넣기**: `npx wrangler secret put 이름` 을 하나씩 실행하고 값을 붙여넣습니다. 이 값들은 파일이나 깃허브에 적지 않습니다.
+
+   | 이름 | 값 |
+   | --- | --- |
+   | `SECRET` | 아무도 모르는 긴 무작위 글자. 바꾸면 기존 판매글 비밀번호가 모두 맞지 않게 됩니다 |
+   | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN` | 1에서 챙긴 값 |
+   | `DISCORD_GUILD_ID` | 알림용 디스코드 서버 ID |
+   | `ADMIN_DISCORD_IDS` | 관리자의 디스코드 사용자 ID. 여러 명이면 쉼표로 구분 |
+4. **디스코드에 돌아올 주소 등록**: OAuth2 화면의 Redirects 에 `https://option-trade.….workers.dev/api/auth/callback` 을 추가합니다.
+5. **사이트에 서버 주소 넣기**: `api.js` 의 `SERVER` 에 2에서 나온 주소를 넣고 `python tools/stamp.py` 를 실행한 뒤 올립니다.
+
+## 내 컴퓨터에서 시험하기
+
+```
+cd worker
+copy dev.vars.example .dev.vars
+npm run db:local
+node mock-discord.mjs        (다른 창: 가짜 디스코드. http://localhost:8799/as?user=admin 으로 로그인할 사람을 바꿈)
+npm run dev                  (다른 창: 서버)
+python -m http.server 8080   (다른 창, 사이트 폴더에서)
+```
+
+`npm test` 는 서버의 모든 기능을 임시 DB 와 가짜 디스코드로 확인합니다(가짜 디스코드 창은 끄고 실행).

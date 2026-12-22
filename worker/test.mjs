@@ -1,0 +1,95 @@
+/* 서버 전체 흐름 시험: 가짜 디스코드 + 임시 DB 로 실제 Worker 를 띄워 확인한다.  npm test */
+import {spawn, execSync} from "node:child_process";
+import {mkdtempSync, rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import path from "node:path";
+import assert from "node:assert/strict";
+import {server} from "./mock-discord.mjs";
+
+const dir = mkdtempSync(path.join(tmpdir(), "trade-test-")), PORT = 8791, B = `http://127.0.0.1:${PORT}/api`, D = "http://127.0.0.1:8799";
+const wr = "node node_modules/wrangler/bin/wrangler.js";
+execSync(`${wr} d1 execute option-trade --local --persist-to "${dir}" --file schema.sql`, {stdio: "ignore"});
+const w = spawn("node", ["node_modules/wrangler/bin/wrangler.js", "dev", "--port", PORT, "--ip", "127.0.0.1", "--inspector-port", "9239", "--persist-to", dir, "--env-file", "dev.vars.example", "--test-scheduled"], {stdio: ["ignore", "pipe", "pipe"]});
+let log = ""; w.stdout.on("data", d => log += d); w.stderr.on("data", d => log += d);
+const call = async (method, p, data, h = {}) => {
+  const raw = data instanceof Uint8Array, r = await fetch(B + p, {method, redirect: "manual", headers: h, body: raw ? data : data && JSON.stringify(data)});
+  const t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = t; }
+  return {s: r.status, j, h: r.headers};
+};
+const login = async who => {
+  await fetch(`${D}/as?user=${who}`);
+  const nonce = "ab".repeat(16), a = await call("GET", `/auth/discord?nonce=${nonce}&back=trade`);
+  const b = await fetch(a.h.get("location"), {redirect: "manual"}), cb = new URL(b.headers.get("location"));
+  const f = await call("GET", "/auth/callback" + cb.search), q = new URLSearchParams(f.h.get("location").split("#")[1]);
+  assert.equal(q.get("nonce"), nonce); return {authorization: "Bearer " + q.get("token")};
+};
+let n = 0; const ok = (name, c) => { assert.ok(c, name); n++; console.log("  ok", name); };
+try {
+  for (let i = 0; ; i++) { try { await fetch(B + "/me"); break; } catch { if (i > 60) throw new Error("서버가 뜨지 않음\n" + log); await new Promise(r => setTimeout(r, 500)); } }
+  const item = {option: "시공 시간 감소", value: 4, price: 500, name: "검은색 정장 바지", gender: "m", memo: "직거래"};
+  // 비밀번호 판매글
+  const post = await call("POST", "/posts", {nick: "홍길동", password: "1234", items: [item, {option: "가꾸기 뜰 확률", value: 3}]});
+  ok("비밀번호로 등록", post.s === 200 && post.j.items.length === 2);
+  const [a, neg] = post.j.items, M = {"x-manage": post.j.manage};
+  ok("비밀번호 없이 등록 거절", (await call("POST", "/posts", {nick: "x", items: [item]})).s === 400);
+  ok("범위 밖 수치 거절", (await call("POST", "/posts", {nick: "x", password: "1234", items: [{...item, value: 9}]})).s === 400);
+  ok("프로토타입 이름 옵션 거절", (await call("POST", "/posts", {nick: "x", password: "1234", items: [{...item, option: "constructor"}]})).s === 400);
+  let l = await call("GET", "/items");
+  ok("목록에 보임, 감소형은 음수", l.j.total === 2 && l.j.items.find(i => i.id === neg).value === -3);
+  ok("목록에 비밀 정보 없음", !/pw_|discord_id|phone/.test(JSON.stringify(l.j)));
+  ok("권한 없이 수정 거절", (await call("PATCH", "/items/" + a, {price: 1})).s === 403);
+  ok("틀린 비밀번호 거절", (await call("POST", `/posts/${post.j.post}/unlock`, {password: "9999"})).s === 403);
+  const un = await call("POST", `/posts/${post.j.post}/unlock`, {password: "1234"});
+  ok("맞는 비밀번호로 관리", un.s === 200 && (await call("PATCH", "/items/" + a, {price: 450}, {"x-manage": un.j.manage})).j.price === 450);
+  ok("변조한 관리 표 거절", (await call("PATCH", "/items/" + a, {price: 1}, {"x-manage": un.j.manage.replace(/.$/, c => c === "0" ? "1" : "0")})).s === 403);
+  for (let i = 0; i < 8; i++) await call("POST", `/posts/${post.j.post}/unlock`, {password: "no" + i});
+  ok("비밀번호 반복 시도 차단", (await call("POST", `/posts/${post.j.post}/unlock`, {password: "1234"})).s === 429);
+  // 이미지
+  const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 0, 1]);
+  ok("이미지 저장", (await call("PUT", `/items/${a}/image`, png, M)).s === 200 && (await call("GET", `/items/${a}/image`)).h.get("content-type") === "image/png");
+  ok("HTML을 이미지로 올리기 거절", (await call("PUT", `/items/${a}/image`, new TextEncoder().encode("<html><script>"), M)).s === 400);
+  // 검색
+  const find = async q => (await call("GET", "/items?" + new URLSearchParams(q))).j.total;
+  ok("옵션·옷 이름·닉네임 검색(띄어쓰기 무시)", await find({q: "시공시간"}) === 1 && await find({q: "정장바지"}) === 1 && await find({q: "홍길동 가꾸기"}) === 1 && await find({q: "없음"}) === 0);
+  ok("조건 검색", await find({job: "건설"}) === 1 && await find({gender: "m"}) === 1 && await find({minq: 70}) === 1 && await find({maxp: 400}) === 0 && await find({maxp: 450}) === 1);
+  ok("특수문자 검색 안전", await find({q: "%' OR 1=1 --"}) === 0);
+  // 구매 요청 (디스코드 아님)
+  const buy = {nick: "구매자", phone: "123-4567", message: "구매 원합니다 @everyone"};
+  ok("요청 저장, 디스코드로는 안 감", (await call("POST", `/items/${a}/requests`, buy)).j.sent === false);
+  ok("요청은 판매자만 봄", (await call("GET", `/items/${a}/requests`)).s === 403 && (await call("GET", `/items/${a}/requests`, null, M)).j.requests[0].phone === "123-4567");
+  ok("이상한 전화번호 거절", (await call("POST", `/items/${a}/requests`, {...buy, phone: "abc"})).s === 400);
+  // 디스코드
+  const seller = await login("seller"), admin = await login("admin"), blocked = await login("blocked");
+  ok("연동 시 서버 참가 + 확인 DM", await fetch(D + "/dms").then(r => r.json()).then(d => d.joined.includes("1000002") && d.dms.some(m => m.to === "1000002")));
+  ok("DM 가능 여부 표시", (await call("GET", "/me", null, seller)).j.user.dm === true && (await call("GET", "/me", null, blocked)).j.user.dm === false);
+  const dp = await call("POST", "/posts", {nick: "판매자", items: [item]}, seller), di = dp.j.items[0];
+  ok("비밀번호 없이 디스코드로 등록", dp.s === 200 && dp.j.manage === null);
+  ok("구매 요청 DM 전달", (await call("POST", `/items/${di}/requests`, buy)).j.sent === true);
+  const m = (await fetch(D + "/dms").then(r => r.json())).dms.at(-1);
+  ok("DM 내용과 멘션 차단", m.to === "1000002" && m.embeds[0].fields[0].value === "구매자" && m.embeds[0].fields[1].value === "123-4567" && m.embeds[0].description.includes("구매 원합니다") && m.allowed_mentions.parse.length === 0);
+  const bp = await call("POST", "/posts", {nick: "차단", items: [item]}, blocked);
+  ok("DM이 막히면 sent=false 로 저장", (await call("POST", `/items/${bp.j.items[0]}/requests`, buy)).j.sent === false && (await call("GET", `/items/${bp.j.items[0]}/requests`, null, blocked)).j.requests.length === 1);
+  ok("내 판매글과 요청 수", (await call("GET", "/items?mine=1", null, seller)).j.items[0].requests === 1);
+  ok("남의 글 수정 거절", (await call("PATCH", "/items/" + di, {sold: true}, blocked)).s === 403);
+  ok("판매완료 처리와 숨김", (await call("PATCH", "/items/" + di, {sold: true}, seller)).j.sold === 1 && await find({nickless: 1}) === 3 && (await call("POST", `/items/${di}/requests`, buy)).s === 409);
+  // 티어
+  const t = {option: "시공 시간 감소", tier: "S", valid: 1, comment: "좋음"};
+  ok("관리자 아니면 티어 수정 거절", (await call("PUT", "/tiers", t)).s === 401 && (await call("PUT", "/tiers", t, seller)).s === 403);
+  ok("관리자 티어 수정", (await call("PUT", "/tiers", t, admin)).s === 200 && (await call("GET", "/tiers")).j.tiers[0].comment === "좋음");
+  ok("티어·유효옵으로 검색", await find({tier: "S", valid: 1}) === 2 && await find({tier: "A"}) === 0);
+  await call("PUT", "/tiers", {option: "가꾸기 뜰 확률", tier: "?", valid: 2, comment: ""}, admin);
+  ok("확인불가 저장과 검색", await find({tier: "?"}) === 1 && await find({valid: 1}) === 2 && (await call("PUT", "/tiers", {...t, valid: 3}, admin)).s === 400);
+  // 위조, 정리, 삭제
+  ok("위조한 연동 state 거절", (await call("GET", "/auth/callback?code=admin&state=" + "ab".repeat(16) + ".trade.9999999999999.00")).s === 400);
+  ok("관리자도 남의 구매 요청은 못 봄", (await call("GET", `/items/${bp.j.items[0]}/requests`, null, admin)).s === 403);
+  ok("관리자는 남의 글 삭제 가능", (await call("DELETE", "/items/" + bp.j.items[0], null, admin)).s === 200);
+  ok("삭제하면 이미지도 사라짐", (await call("DELETE", "/items/" + a, null, M)).s === 200 && (await call("GET", `/items/${a}/image`)).s === 404);
+  ok("정기 정리 실행", (await fetch(`http://127.0.0.1:${PORT}/cdn-cgi/handler/scheduled`)).status === 200);
+  await call("POST", "/logout", null, seller);
+  ok("연동 해제", (await call("GET", "/me", null, seller)).j.user === null);
+  console.log(`\n${n}개 모두 통과`);
+} catch (e) { console.error(e, log.slice(-1500)); process.exitCode = 1; }
+finally {
+  if (process.platform === "win32") { try { execSync(`taskkill /pid ${w.pid} /T /F`, {stdio: "ignore"}); } catch {} } else w.kill();
+  server.close(); await new Promise(r => setTimeout(r, 800)); try { rmSync(dir, {recursive: true, force: true}); } catch {}
+}

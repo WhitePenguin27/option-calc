@@ -118,3 +118,4 @@ function gaugeEl(name, value, mini) {
   g.append(zones, track, scale);
   return g;
 }
+if (typeof module !== "undefined") module.exports = {RAW, OPTIONS, NAMES, quality};      // 거래 게시판 서버(worker)가 같은 표를 씀

@@ -1,0 +1,19 @@
+name = "option-trade"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+SITE_URL = "https://whitepenguin27.github.io/option-calc/"
+
+# 2026-12-22 에 만든 실제 데이터베이스
+[[d1_databases]]
+binding = "DB"
+database_name = "option-trade"
+database_id = "63b4a6fb-09b5-4583-8025-abf9fa312c45"
+
+# 하루 한 번: 30일 지난 구매 요청과 만료된 로그인 지우기
+[triggers]
+crons = ["0 19 * * *"]
+
+# 비밀 값은 여기 적지 말고 `npx wrangler secret put 이름` 으로 넣습니다 (README 참고):
+#   SECRET, DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET, DISCORD_BOT_TOKEN, DISCORD_GUILD_ID, ADMIN_DISCORD_IDS

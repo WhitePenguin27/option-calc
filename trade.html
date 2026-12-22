@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>거래 게시판 · 옷 연성 옵션 계산기</title>
+<link rel="icon" href="data:,">
+<meta name="description" content="옷 연성 옵션 아이템을 검색하고 구매를 요청하거나, 캡처로 판매글을 올리는 게시판입니다.">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-700.css">
+<link rel="stylesheet" href="style.css?v=0e36f634">
+</head>
+<body>
+<aside class="promo" aria-label="홍보">
+  <strong>감정보석, 연성석 구매합니다.</strong>
+  <span>지옥행 816-5356 연락 또는 메시지 부탁드립니다.</span>
+</aside>
+<nav class="topnav" aria-label="페이지 이동">
+  <div class="topnav-in">
+    <a class="tab" href="./">옵션 계산기</a>
+    <a class="tab" href="records.html">뽑기 기록</a>
+    <a class="tab" href="simulation.html">시뮬레이션</a>
+    <a class="tab" href="tiers.html">티어 리스트</a>
+  </div>
+  <a class="tab long" href="trade.html" aria-current="page">거래 게시판 <small>옵션 옷 사고팔기</small></a>
+</nav>
+<main class="wrap">
+  <header class="page-head with-act">
+    <div><h1>거래 게시판</h1>
+    <p>옵션 옷을 찾아 구매를 요청하거나, 캡처를 올려 판매글을 등록하세요.</p></div>
+    <button class="btn primary" id="write" type="button">판매글 올리기</button>
+  </header>
+  <div class="link-bar" id="account" hidden></div>
+  <p class="status" id="status" role="status" aria-live="polite"></p>
+  <section class="compose" id="compose" aria-label="판매글 올리기" hidden></section>
+
+  <form class="search" id="search" role="search">
+    <div class="search-main"><input id="q" name="q" class="ctl" type="search" placeholder="옵션, 옷 이름, 닉네임, 메모 검색" aria-label="검색어"><button class="btn" type="submit">검색</button></div>
+    <div class="toolbar">
+      <div class="field"><label for="job">직업</label><select id="job" name="job" class="ctl sm"><option value="">전체</option></select></div>
+      <div class="field"><label for="tier">티어</label><select id="tier" name="tier" class="ctl sm"><option value="">전체</option></select></div>
+      <div class="field"><label for="gender">성별</label><select id="gender" name="gender" class="ctl sm"><option value="">전체</option><option value="m">남</option><option value="f">여</option></select></div>
+      <div class="field short"><label for="minq">최소 품질(%)</label><input id="minq" name="minq" class="ctl sm" type="number" min="0" max="100" inputmode="numeric"></div>
+      <div class="field short"><label for="maxp">최고 가격(만원)</label><input id="maxp" name="maxp" class="ctl sm" type="number" min="1" inputmode="numeric"></div>
+      <div class="field"><label for="sort">정렬</label><select id="sort" name="sort" class="ctl sm"><option value="">최신순</option><option value="cheap">낮은 가격순</option><option value="quality">품질 높은 순</option></select></div>
+    </div>
+    <div class="checks">
+      <label><input type="checkbox" name="valid" value="1"> 유효옵만</label>
+      <label><input type="checkbox" name="sold" value="1"> 판매완료도 보기</label>
+      <label id="mineBox" hidden><input type="checkbox" name="mine" value="1"> 내 판매글만</label>
+      <span class="shown" id="count"></span>
+    </div>
+  </form>
+  <div id="lots"></div>
+  <button class="btn more" id="more" type="button" hidden>더 보기</button>
+  <footer class="foot">비공식 팬 게시판입니다. 거래는 게임 안에서 직접 하며, 이 사이트는 거래 결과를 보증하지 않습니다.</footer>
+</main>
+
+<script src="options.js?v=2003ce8a"></script>
+<script src="recognize.js?v=99670ec1"></script>
+<script src="api.js?v=3053d231"></script>
+<script>
+(async function () {
+  const $ = id => document.getElementById(id), form = $("search");
+  const say = (t, err) => { $("status").textContent = t || ""; $("status").classList.toggle("err", !!err); };
+  const priceText = p => p ? money(p) : "가격 협의", G = {m: "남", f: "여"};
+  const signed = (name, v) => (OPTIONS[name].neg ? "−" : "") + num(Math.abs(v));
+  let me = null, conf = {}, page = 0, seq = 0, single = new URLSearchParams(location.search).get("item");
+  // 비밀번호를 맞힌 글의 관리 표 (이 탭을 닫으면 사라짐)
+  let keys = {}; try { keys = JSON.parse(store.get(sessionStorage, "trade-keys") || "{}"); } catch (e) {}
+  const setKey = (post, k) => { if (k) keys[post] = k; else delete keys[post]; store.set(sessionStorage, "trade-keys", JSON.stringify(keys)); };
+  function ago(t) { const m = Math.floor((Date.now() - t) / 6e4); return m < 1 ? "방금" : m < 60 ? m + "분 전" : m < 1440 ? Math.floor(m / 60) + "시간 전" : m < 43200 ? Math.floor(m / 1440) + "일 전" : new Date(t).toLocaleDateString("ko-KR"); }
+  // 누르는 동안 버튼을 잠그고, 실패하면 그 자리에 이유를 보여 준다
+  async function run(b, note, fn) {
+    b.disabled = true; note.textContent = ""; note.className = "note";
+    try { await fn(); } catch (e) { note.textContent = e.message; note.className = "note err"; }
+    b.disabled = false;
+  }
+
+  /* ───────── 연동 상태 ───────── */
+  function account() {
+    const box = $("account"); box.innerHTML = ""; box.hidden = !me && !conf.discord;
+    if (me) {
+      const t = mk("p"); t.append(mk("strong", "", me.name), " 계정으로 디스코드에 연동돼 있습니다. ", mk("span", me.dm ? "" : "warn-text", me.dm
+        ? "구매 요청이 오면 DM으로 보내 드립니다." : "DM을 보낼 수 없습니다. 디스코드 설정에서 서버 멤버의 DM을 허용한 뒤 시험해 보세요."));
+      const test = btn("slim", "DM 시험 보내기", async () => { test.disabled = true;
+        try { const r = await api("POST", "/me/test-dm"); me.dm = r.ok; say(r.ok ? "시험 DM을 보냈습니다. 디스코드를 확인해 주세요." : "DM을 보내지 못했습니다. 디스코드의 DM 허용 설정을 확인해 주세요.", !r.ok); } catch (e) { say(e.message, true); }
+        account(); });
+      box.append(t, test, btn("text", "연동 해제", logout));
+    } else {
+      box.append(mk("p", "", "디스코드를 연동하면 비밀번호 없이 판매글을 관리하고, 구매 요청을 DM으로 받습니다." + (conf.joins ? " 연동하면 알림용 디스코드 서버에 참가합니다." : "")), btn("slim", "디스코드 연동", () => startLogin("trade")));
+    }
+  }
+
+  /* ───────── 판매글 올리기 ───────── */
+  let drafts = [], reading = Promise.resolve(), pw, nick;
+  const composeNote = mk("p", "note"), draftBox = mk("div", "drafts"), send = btn("primary", "판매글 등록", () => run(send, composeNote, submit));
+  composeNote.setAttribute("role", "status");
+  function buildCompose() {
+    const box = $("compose"), drop = mk("div", "drop"), file = input({type: "file", accept: "image/*", multiple: true, hidden: true}), id = mk("div", "ids"); box.innerHTML = "";
+    drop.tabIndex = 0; drop.setAttribute("role", "button"); drop.setAttribute("aria-label", "캡처 올리기");
+    const how = mk("span"); how.append("아이템 정보 창 캡처를 끌어다 놓거나 ", mk("kbd", "", "Ctrl"), " ", mk("kbd", "", "V"), "로 붙여넣으세요. 여러 장을 한 번에 넣어도 됩니다.");
+    drop.append(mk("strong", "", "캡처를 넣으면 옵션과 수치를 읽어 채웁니다"), how);
+    drop.addEventListener("click", () => file.click());
+    drop.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); file.click(); } });
+    file.addEventListener("change", () => { addFiles(file.files); file.value = ""; });
+    ["dragenter", "dragover"].forEach(v => drop.addEventListener(v, e => { e.preventDefault(); drop.classList.add("over"); }));
+    ["dragleave", "drop"].forEach(v => drop.addEventListener(v, e => { e.preventDefault(); drop.classList.remove("over"); }));
+    drop.addEventListener("drop", e => addFiles(e.dataTransfer.files));
+    nick = input({maxLength: 20, value: store.get(localStorage, "trade-nick") || (me ? me.name.slice(0, 20) : ""), autocomplete: "off"});
+    id.appendChild(field("닉네임", nick));
+    if (!me) { pw = input({type: "password", maxLength: 64, autocomplete: "new-password"}); id.appendChild(field("비밀번호 (수정하거나 지울 때 필요)", pw)); }
+    const foot = mk("div", "compose-foot"); foot.append(id, send);
+    box.append(drop, file, btn("text", "캡처 없이 직접 입력", () => { drafts.push({option: null, value: null, price: null, name: "", gender: null, memo: ""}); showDrafts(); }), draftBox, foot, composeNote);
+    showDrafts();
+  }
+  function itemForm(d, changed) {                      // 등록과 수정이 함께 쓰는 입력 칸. 값은 d 에 바로 담긴다.
+    const g = mk("div", "item-form"), set = (k, el, f) => { el.addEventListener("input", () => { d[k] = f(el.value); if (changed) changed(); }); return el; };
+    const n = v => v.trim() === "" || isNaN(+v) ? null : +v;
+    const range = () => d.option && OPTIONS[d.option] ? `수치 (${OPTIONS[d.option].lo} ~ ${OPTIONS[d.option].hi}%)` : "수치 (%)";
+    const val = field(range(), set("value", input({type: "number", step: "0.1", inputMode: "decimal", value: d.value == null ? "" : num(Math.abs(d.value))}), n));
+    const opt = set("option", optionSelect(d.option, "옵션을 골라 주세요"), v => v || null); opt.addEventListener("input", () => { val.firstChild.textContent = range(); });
+    g.append(field("옵션", opt, "w2"), val,
+      field("가격 (만원)", set("price", input({type: "number", min: "1", step: "1", inputMode: "numeric", placeholder: "비우면 협의", value: d.price ?? ""}), n)),
+      field("옷 이름", set("name", input({maxLength: 40, value: d.name}), v => v), "w2"),
+      field("성별", set("gender", select([["", "모름"], ["m", "남"], ["f", "여"]], d.gender || ""), v => v || null)),
+      field("메모", set("memo", input({maxLength: 200, value: d.memo}), v => v), "w4"));
+    return g;
+  }
+  function showDrafts() {
+    draftBox.innerHTML = "";
+    drafts.forEach(d => {
+      const r = mk("div", "draft"), side = mk("div", "draft-img");
+      if (d.url) { const im = mk("img", "thumb"); im.src = d.url; im.alt = "올릴 캡처"; side.appendChild(im); }
+      if (d.reading) { r.append(side, mk("p", "dim", "글자를 읽는 중입니다. 처음에는 인식 데이터를 내려받느라 조금 걸립니다.")); }
+      else {
+        const b = mk("div"); if (d.miss || d.unsure) b.appendChild(mk("p", "warn-text", d.miss ? "캡처를 다 읽지 못했습니다. 빈칸을 직접 채워 주세요." : "수치를 확실히 읽지 못했습니다. 캡처와 같은지 확인해 주세요."));
+        b.append(itemForm(d), btn("text", "이 아이템 빼기", () => { drafts = drafts.filter(x => x !== d); showDrafts(); })); r.append(side, b);
+      }
+      draftBox.appendChild(r);
+    });
+    send.textContent = drafts.length > 1 ? `판매글 ${drafts.length}개 등록` : "판매글 등록"; send.disabled = !drafts.length || drafts.some(d => d.reading);
+  }
+  function shrink(img) {
+    const k = Math.min(1, 480 / img.width, 640 / img.height), c = mk("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(img, 0, 0, c.width, c.height);
+    const to = (t, q) => new Promise(ok => c.toBlob(ok, t, q));
+    return to("image/webp", .86).then(b => b && b.type === "image/webp" ? b : to("image/jpeg", .86));
+  }
+  function addFiles(files) {
+    const imgs = [...files].filter(f => f.type.startsWith("image/")), room = 20 - drafts.length;
+    if (!imgs.length) return;
+    open(true);
+    composeNote.className = "note err"; composeNote.textContent = imgs.length > room ? "한 번에 20개까지 올릴 수 있어 나머지 캡처는 넣지 않았습니다." : "";
+    imgs.slice(0, room).forEach(f => {
+      const d = {option: null, value: null, price: null, name: "", gender: null, memo: "", reading: true}; drafts.push(d);
+      reading = reading.then(async () => {
+        try { const img = await loadImage(f); d.blob = await shrink(img); d.url = URL.createObjectURL(d.blob); showDrafts(); Object.assign(d, await readCapture(img)); }
+        catch (e) { if (!d.blob) { drafts = drafts.filter(x => x !== d); composeNote.className = "note err"; composeNote.textContent = "열 수 없는 이미지가 있어 뺐습니다."; } }
+        d.reading = false; d.miss = !d.option || d.value == null; showDrafts();
+      });
+    });
+    showDrafts();
+  }
+  async function submit() {
+    drafts.forEach((d, i) => { const at = drafts.length > 1 ? `${i + 1}번째 아이템: ` : ""; if (!d.option) throw new Error(at + "옵션을 골라 주세요."); if (d.value == null) throw new Error(at + "수치를 입력해 주세요."); });
+    if (!nick.value.trim()) throw new Error("닉네임을 입력해 주세요.");
+    if (!me && pw.value.length < 4) throw new Error("비밀번호를 4자 이상으로 정해 주세요.");
+    const r = await api("POST", "/posts", {nick: nick.value, password: me ? undefined : pw.value, items: drafts.map(({option, value, price, name, gender, memo}) => ({option, value, price, name, gender, memo}))});
+    if (r.manage) setKey(r.post, r.manage);
+    store.set(localStorage, "trade-nick", nick.value.trim());
+    let lost = 0;
+    for (const [i, d] of drafts.entries()) if (d.blob) try { await api("PUT", `/items/${r.items[i]}/image`, d.blob, r.manage); } catch (e) { lost++; }
+    const n = drafts.length; drafts.forEach(d => d.url && URL.revokeObjectURL(d.url)); drafts = []; open(false);
+    say(`판매글 ${n}개를 등록했습니다.` + (lost ? ` 캡처 ${lost}장은 올리지 못했습니다.` : ""), lost); form.reset(); single = null; load();
+  }
+  function open(on) { const c = $("compose"); if (on && c.hidden) { c.hidden = false; buildCompose(); } else if (!on) c.hidden = true; $("write").textContent = on ? "닫기" : "판매글 올리기"; $("write").setAttribute("aria-expanded", on); }
+  $("write").addEventListener("click", () => open($("compose").hidden));
+  document.addEventListener("paste", e => { const fs = [...(e.clipboardData ? e.clipboardData.files : [])]; if (fs.length) { e.preventDefault(); addFiles(fs); } });
+
+  /* ───────── 판매 목록 ───────── */
+  const mine = it => me && form.mine.checked;
+  function lot(it) {
+    const o = OPTIONS[it.option], el = mk("article", "tip lot " + (isHigh(it.option, it.value) ? "hi" : "lo") + (it.sold ? " sold" : "")), box = mk("div", "tip-in" + (it.image ? " has-thumb" : "")), body = mk("div", "tip-body");
+    if (it.image) { const a = mk("a"), im = mk("img", "thumb"); a.href = im.src = `${API}/items/${it.id}/image`; a.target = "_blank"; a.rel = "noopener"; im.alt = `${it.option} 캡처`; im.loading = "lazy"; a.appendChild(im); box.appendChild(a); }
+    const head = mk("div", "tip-head"), name = mk("h3", "tip-name"), val = mk("div", "val");
+    name.append(it.option); if (TIERS.includes(it.tier)) name.append(" ", tierMark(it.tier)); val.append(mk("span", "vnum", signed(it.option, it.value)), mk("span", "unit", "%")); head.append(name, val);
+    const q = mk("div", "lot-q"); q.append(gaugeEl(it.option, it.value, true), numUnit(mk("span"), "품질 " + (quality(it.option, it.value) * 100).toFixed(1) + "%"));
+    const cloth = [it.name, G[it.gender]].filter(Boolean).join(", "), meta = mk("div", "minor");
+    meta.append(mk("span", "tag", o.job)); if (it.valid === 1) meta.append(mk("span", "valid yes", "유효옵"));
+    if (cloth) meta.append(mk("span", "", cloth));
+    const foot = mk("div", "lot-foot"), who = mk("div", "lot-who"), act = mk("div", "lot-act"), panel = mk("div", "panel"); panel.hidden = true;
+    who.append(mk("strong", "", it.nick), mk("span", "", ago(it.created)));
+    const price = numUnit(mk("div", "lot-price"), it.sold ? "판매완료" : priceText(it.price));
+    const toggle = (kind, fn) => () => { const same = !panel.hidden && panel.dataset.kind === kind; panel.hidden = same; panel.innerHTML = ""; if (!same) { panel.dataset.kind = kind; fn(); const f = panel.querySelector("input,textarea,select"); if (f) f.focus(); } };
+    if (!it.sold) act.append(btn("buy", "구매 요청", toggle("buy", () => buyPanel(it, panel))));
+    if (!it.discord || (me && (me.admin || mine(it)))) act.append(btn("text", it.requests ? `관리 (요청 ${it.requests})` : "관리", toggle("manage", () => managePanel(it, panel, el))));
+    foot.append(who, price, act); body.append(head, q, meta); if (it.memo) body.appendChild(mk("p", "lot-memo", it.memo));
+    body.append(foot, panel); box.appendChild(body); el.appendChild(box); return el;
+  }
+  function buyPanel(it, panel) {
+    const f = mk("form", "buy-form"), note = mk("p", "note"), b = mk("button", "btn primary", "구매 요청 보내기"); note.setAttribute("role", "status");
+    const n = input({maxLength: 20, required: true, value: store.get(localStorage, "trade-nick") || ""}), p = input({maxLength: 15, required: true, inputMode: "tel", placeholder: "123-4567", value: store.get(localStorage, "trade-phone") || ""});
+    const m = input({rows: 2, maxLength: 300, required: true, value: `${it.option} ${signed(it.option, it.value)}% 구매 원합니다.`});
+    f.append(field("내 닉네임", n), field("내 전화번호 (게임 안 번호)", p), field("요청 문구", m, "full"), mk("p", "dim full", "닉네임과 전화번호는 판매자에게만 보이고 30일 뒤 지워집니다. 실제 전화번호는 적지 마세요."), b, note);
+    f.addEventListener("submit", e => { e.preventDefault(); run(b, note, async () => {
+      const r = await api("POST", `/items/${it.id}/requests`, {nick: n.value, phone: p.value, message: m.value});
+      store.set(localStorage, "trade-nick", n.value.trim()); store.set(localStorage, "trade-phone", p.value.trim());
+      panel.innerHTML = ""; panel.appendChild(mk("p", "done", r.sent ? "판매자의 디스코드로 구매 요청을 보냈습니다. 판매자가 연락할 때까지 기다려 주세요." : "구매 요청을 남겼습니다. 판매자가 글 관리에서 확인하면 연락합니다."));
+    }); });
+    panel.appendChild(f);
+  }
+  function managePanel(it, panel, el) {
+    panel.innerHTML = "";
+    const owner = mine(it) || keys[it.post];
+    if (!owner && !(me && me.admin)) {
+      const f = mk("form", "pw-form"), note = mk("p", "note"), p = input({type: "password", maxLength: 64, required: true, autocomplete: "off"}), b = mk("button", "btn", "확인"); note.setAttribute("role", "status");
+      f.append(field("글을 올릴 때 정한 비밀번호", p), b, note);
+      f.addEventListener("submit", e => { e.preventDefault(); run(b, note, async () => { setKey(it.post, (await api("POST", `/posts/${it.post}/unlock`, {password: p.value})).manage); managePanel(it, panel, el); }); });
+      panel.appendChild(f); p.focus(); return;
+    }
+    const d = {...it}, note = mk("p", "note"), row = mk("div", "manage-act"), reqs = mk("div", "reqs"); note.setAttribute("role", "status");
+    const act = fn => async function () { await run(this, note, async () => { try { await fn(); } catch (e) { if (e.status === 403 && keys[it.post]) { setKey(it.post, null); managePanel(it, panel, el); throw new Error("관리 시간이 지났습니다. 비밀번호를 다시 입력해 주세요."); } throw e; } }); };
+    const patch = async (c, msg) => { const was = it.option; Object.assign(it, await api("PATCH", `/items/${it.id}`, c, keys[it.post])); if (c.option && c.option !== was) it.tier = it.valid = null; const n = lot(it); el.replaceWith(n); say(msg); };
+    const save = btn("", "수정 저장", act(() => { if (!d.option) throw new Error("옵션을 골라 주세요."); return patch({option: d.option, value: d.value, price: d.price, name: d.name, gender: d.gender, memo: d.memo}, `수정했습니다: ${d.option}`); }));
+    const sold = btn("", it.sold ? "다시 판매" : "판매완료로 바꾸기", act(() => patch({sold: !it.sold}, it.sold ? "다시 판매 중으로 바꿨습니다." : "판매완료로 바꿨습니다.")));
+    const del = btn("text", "삭제", function () { if (confirm(`"${it.option}" 판매글과 받은 구매 요청을 지울까요? 되돌릴 수 없습니다.`)) act(async () => { await api("DELETE", `/items/${it.id}`, null, keys[it.post]); el.remove(); say("판매글을 지웠습니다."); }).call(this); });
+    row.append(save, sold, del);
+    if (owner) panel.append(mk("h4", "", "받은 구매 요청"), reqs);
+    panel.append(mk("h4", "", "판매글 수정"), itemForm(d), row, note);
+    if (owner) api("GET", `/items/${it.id}/requests`, null, keys[it.post]).then(r => {
+      if (!r.requests.length) return reqs.appendChild(mk("p", "dim", "아직 받은 구매 요청이 없습니다."));
+      r.requests.forEach(q => { const e = mk("div", "req"), h = mk("div", "req-head"); h.append(mk("strong", "", q.nick), mk("strong", "phone", q.phone), mk("span", "", ago(q.created))); if (it.discord && !q.delivered) h.append(mk("span", "warn-text", "디스코드로 전달 못함")); e.append(h, mk("p", "", q.message)); reqs.appendChild(e); });
+    }).catch(e => { if (e.status === 403 && keys[it.post]) { setKey(it.post, null); managePanel(it, panel, el); } else reqs.appendChild(mk("p", "note err", e.message)); });
+  }
+
+  /* ───────── 검색 ───────── */
+  JOBS.forEach(j => $("job").add(new Option(j, j))); TIERS.forEach(t => $("tier").add(new Option(t + "티어", t))); $("tier").add(new Option("확인불가", UNKNOWN));
+  const query = () => { const q = new URLSearchParams(); if (single) q.set("id", single); else for (const [k, v] of new FormData(form)) if (String(v).trim()) q.set(k, String(v).trim()); return q; };
+  async function load(more) {
+    const my = ++seq, q = query(); page = more ? page + 1 : 0;
+    const u = new URLSearchParams(q); if (single) { u.delete("id"); u.set("item", single); } u.delete("mine");
+    history.replaceState(null, "", location.pathname + (u.size ? "?" + u : ""));
+    q.set("page", page);
+    try {
+      const r = await api("GET", "/items?" + q); if (my !== seq) return;
+      if (!more) $("lots").innerHTML = "";
+      r.items.filter(i => OPTIONS[i.option]).forEach(i => $("lots").appendChild(lot(i)));
+      $("count").textContent = r.total + "개"; $("more").hidden = !r.more;
+      if (single) { const p = mk("p", "single", "공유받은 판매글만 보고 있습니다. "); p.appendChild(btn("text", "전체 판매글 보기", () => { single = null; load(); })); $("lots").prepend(p); }
+      if (!r.total) { const e = mk("div", "empty"), any = [...q.keys()].some(k => !["page", "sort", "id"].includes(k));
+        e.appendChild(mk("span", "", single ? "이미 지워진 판매글입니다." : form.mine.checked ? "아직 올린 판매글이 없습니다." : any ? "조건에 맞는 판매글이 없습니다. 검색어를 줄이거나 조건을 풀어 보세요." : "아직 판매글이 없습니다. 첫 판매글을 올려 보세요."));
+        if (any && !single) e.appendChild(btn("", "조건 지우기", () => { form.reset(); load(); })); $("lots").appendChild(e); }
+    } catch (e) { if (my !== seq) return; if (more) page--; else $("lots").innerHTML = ""; if (e.status === 401) { form.mine.checked = false; } say(e.message, true); }
+  }
+  form.addEventListener("submit", e => { e.preventDefault(); single = null; load(); });
+  form.addEventListener("change", e => { if (e.target.id !== "q") { single = null; load(); } });
+  let timer; $("q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { single = null; load(); }, 350); });
+  $("more").addEventListener("click", () => load(true));
+
+  /* ───────── 시작 ───────── */
+  for (const [k, v] of new URLSearchParams(location.search)) { const f = k !== "mine" && form.elements[k]; if (!f) continue; if (f.type === "checkbox") f.checked = v === "1"; else f.value = v; }
+  if (!API) { $("write").disabled = true; return say(NO_SERVER, true); }
+  if (loginResult) say(loginResult.text, !loginResult.ok);
+  try { conf = await api("GET", "/me"); me = conf.user; if (!me) store.set(localStorage, "trade-session", null); $("mineBox").hidden = !me; account(); } catch (e) { say(e.message, true); }
+  if (!$("compose").hidden) buildCompose();
+  load();
+})();
+</script>
+</body>
+</html>

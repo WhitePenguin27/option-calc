@@ -11,10 +11,11 @@
   --cut:14px;
 }
 *,*::before,*::after{box-sizing:border-box}
-html{color-scheme:dark;-webkit-text-size-adjust:100%;scroll-padding-top:64px}
+[hidden]{display:none!important}
+html{color-scheme:dark;-webkit-text-size-adjust:100%;scroll-padding-top:128px}
 body{margin:0;background:var(--ink);color:var(--text);font:400 15px/1.6 var(--sans);word-break:keep-all;overflow-wrap:anywhere}
 a{color:var(--mint);text-underline-offset:3px}
-button,select,input{font:inherit;color:inherit}
+button,select,input,textarea{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--mint);outline-offset:2px}
 h1,h2,h3,p{margin:0}
 input[type=number]{-moz-appearance:textfield;appearance:textfield}
@@ -29,11 +30,17 @@ input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appear
 .promo strong{color:var(--text);font-weight:700;margin-right:8px}
 .promo span{display:inline-block}
 .topnav{position:sticky;top:0;z-index:20;background:rgba(14,21,19,.94);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
-.topnav-in{max-width:var(--w);margin:0 auto;padding:0 6px;display:flex}
-.tab{position:relative;padding:14px 14px 13px;color:var(--dim);text-decoration:none;font-weight:600}
-.tab:hover{color:var(--text)}
-.tab[aria-current="page"]{color:var(--text)}
-.tab[aria-current="page"]::after{content:"";position:absolute;left:14px;right:14px;bottom:-1px;height:3px;background:var(--mint)}
+/* 네 메뉴는 같은 크기의 버튼, 거래 게시판은 그 아래 한 줄을 통째로 쓰는 버튼. 지금 페이지는 초록으로 채운다. */
+.topnav-in,.tab.long{width:calc(100% - 40px);max-width:calc(var(--w) - 40px);margin-inline:auto}
+.topnav-in{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding-top:10px}
+.tab{display:flex;align-items:center;justify-content:center;gap:10px;height:42px;padding:0 6px;border:1px solid #3d5048;border-radius:4px;background:var(--raise);color:var(--soft);text-decoration:none;font-weight:600;white-space:nowrap}
+.tab:hover{background:#263630;border-color:var(--dim);color:var(--text)}
+.tab:active{transform:translateY(1px)}
+.tab.long{margin-block:8px 10px;border-color:var(--mint);background:#13221c;color:var(--mint);font-weight:700}
+.tab.long small{font-size:13px;font-weight:500;color:var(--soft)}
+.tab.long:hover{background:var(--mint-deep);border-color:var(--mint);color:var(--text)}
+.tab[aria-current="page"],.tab[aria-current="page"]:hover{background:var(--mint-deep);border-color:var(--mint);color:var(--text);font-weight:700}
+@media (max-width:480px){.topnav-in{gap:6px}.topnav-in,.tab.long{width:calc(100% - 24px)}.topnav-in .tab{padding:0 2px;font-size:13.5px;letter-spacing:-.02em}}
 
 /* ── 틀 ── */
 .wrap{max-width:var(--w);margin:0 auto;padding:36px 20px 72px}
@@ -289,4 +296,130 @@ td.dim{color:var(--dim)}
   .btn.big{flex:1;min-width:0}
   .sim-actions .rest{margin-left:0;width:100%}
   .goal-row{grid-template-columns:minmax(0,1fr) 112px}
+}
+
+/* ── 티어 리스트, 거래 게시판 공용 ──
+   티어는 새 색을 쓰지 않고 밝기로 구분한다: S 가 가장 밝고 D 로 갈수록 바탕에 묻힌다. */
+.t-S{--t-bg:#edf3f0;--t-ink:#0e1513}
+.t-A{--t-bg:#b3c2bb;--t-ink:#0e1513}
+.t-B{--t-bg:#7d9088;--t-ink:#0b110f}
+.t-C{--t-bg:#46574f;--t-ink:#edf3f0}
+.t-D{--t-bg:#293631;--t-ink:#cbd6d1}
+.t-unk{--t-bg:repeating-linear-gradient(135deg,#1c2824 0 6px,#141d1a 6px 12px);--t-ink:var(--soft)}
+.t-none{--t-bg:transparent;--t-ink:var(--dim)}
+.tier{display:inline-grid;place-items:center;width:24px;height:24px;vertical-align:-5px;background:var(--t-bg);color:var(--t-ink);font:700 18px/1 var(--num)}
+.valid{flex:none;padding:0 7px;border-radius:2px;font-size:12px;font-weight:600;line-height:20px}
+.valid.yes{background:var(--soft);color:var(--ink)}
+.valid.unk{border:1px dashed #3d5048;color:var(--soft);line-height:18px}
+.valid.no{border:1px solid var(--line);color:var(--dim);line-height:18px}
+.status{min-height:22px;margin-top:14px;font-size:14px;color:var(--soft)}
+.status.err,.note.err,.warn-text{color:var(--bad)}
+.dim{color:var(--dim);font-size:13px}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.slim{height:38px;padding:0 14px;font-size:14px}
+.field > span{display:block;margin-bottom:6px;font-size:12.5px;font-weight:500;color:var(--dim)}
+.toolbar .field.grow{flex:1;min-width:180px}
+.toolbar .field.grow .ctl,.toolbar .field.short .ctl{width:100%}
+.toolbar .field.short{min-width:0;width:118px}
+textarea.ctl{display:block;height:auto;padding:10px 12px;line-height:1.5;resize:vertical}
+
+#board{margin-top:20px}
+.tr{display:grid;grid-template-columns:84px minmax(0,1fr);border-top:1px solid var(--line)}
+.tr:last-child{border-bottom:1px solid var(--line)}
+.tr-mark{display:flex;justify-content:center;padding-top:14px;background:var(--t-bg);color:var(--t-ink);font:700 60px/1 var(--num)}
+.t-unk .tr-mark,.t-none .tr-mark{padding-top:20px;font:600 15px/1.4 var(--sans)}
+.tr-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;margin:0;padding:6px 0 6px 20px;list-style:none}
+.te{padding:12px 0}
+.te-head{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
+.te-head strong{font-size:16px;font-weight:700}
+.te-meta{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:2px;font-size:13px;color:var(--dim)}
+.te-note{margin-top:6px;font-size:14px;color:var(--soft)}
+.te.off .te-head strong{color:var(--dim);font-weight:600}
+.ed-job{margin:26px 0 4px;font-size:16px}
+.ed{display:grid;grid-template-columns:200px auto minmax(0,1fr);align-items:center;gap:8px 12px;padding:8px 0;border-top:1px solid var(--hair)}
+.ed strong{font-weight:600;font-size:14.5px}
+.ed .seg button{padding:0 9px}
+.ed .ctl{width:100%}
+.ed .ctl{grid-column:1/-1}
+.ed .seg{justify-self:start}
+@media (max-width:760px){.ed{grid-template-columns:minmax(0,1fr)}.ed .seg button{padding:0 8px;font-size:13px}}
+@media (max-width:640px){
+  .tr{grid-template-columns:48px minmax(0,1fr)}
+  .tr-mark{font-size:38px}
+  .t-unk .tr-mark,.t-none .tr-mark{font-size:13px;text-align:center;word-break:break-all;padding-inline:8px}
+  .tr-list{grid-template-columns:1fr;padding-left:14px}
+}
+
+.with-act{display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:16px}
+.with-act .btn.primary{width:auto}
+.link-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin-top:20px;padding:10px 0;border-block:1px solid var(--line);font-size:14px;color:var(--soft)}
+.link-bar p{flex:1;min-width:240px}
+.compose{margin:8px 0 28px;padding:20px;background:var(--panel);border:1px solid var(--line);border-radius:6px}
+.compose .drop{min-height:104px;height:auto;margin-bottom:8px}
+.draft{display:grid;grid-template-columns:150px minmax(0,1fr);gap:16px;padding:16px 0;border-top:1px solid var(--line)}
+.draft:first-child{margin-top:12px}
+.item-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:6px}
+.item-form .w2{grid-column:span 2}
+.item-form .w4{grid-column:span 1}
+.compose-foot{display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px;padding-top:16px;border-top:1px solid var(--line)}
+.ids{display:flex;flex:1;flex-wrap:wrap;gap:10px}
+.ids .field{flex:1;min-width:180px}
+.compose-foot .btn.primary{width:auto;min-width:160px}
+.note{font-size:13.5px;color:var(--soft)}
+.note:not(:empty){margin-top:10px}
+
+.search{margin-top:14px}
+.search-main{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.search .toolbar{margin-top:12px}
+.search .toolbar .field{min-width:104px}
+.search .toolbar select{width:100%}
+.checks{display:flex;align-items:center;flex-wrap:wrap;gap:8px 20px;margin-top:14px;font-size:14px;color:var(--soft)}
+.checks label{display:flex;align-items:center;gap:7px;cursor:pointer}
+.checks input{width:17px;height:17px;margin:0;accent-color:var(--mint)}
+.checks .shown{padding:0}
+#lots{display:grid;gap:12px;margin-top:16px}
+.single{font-size:14px;color:var(--soft)}
+.more{display:block;margin:18px auto 0}
+.lot .tip-in.has-thumb{grid-template-columns:168px minmax(0,1fr)}
+.lot .tip-head{padding-block:4px}
+.lot-q{display:flex;align-items:center;gap:14px;margin-top:12px}
+.lot-q .nu{font-size:22px;line-height:1;color:var(--text)}
+.lot-q .nu small{color:var(--dim)}
+.lot .minor{margin-top:10px}
+.lot-memo{margin-top:8px;font-size:14px;color:var(--soft)}
+.lot-foot{display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.lot-who{display:flex;flex-wrap:wrap;gap:0 10px;font-size:13px;color:var(--dim)}
+.lot-who strong{color:var(--soft);font-weight:600}
+.lot-price{margin-left:auto;font-size:28px;line-height:1;white-space:nowrap}
+.lot-act{display:flex;align-items:center;gap:12px}
+.btn.buy{height:38px;padding:0 16px;border-color:var(--mint);background:transparent;color:var(--mint)}
+.btn.buy:hover{background:#13221c;border-color:var(--mint)}
+.lot.sold .tip-head,.lot.sold .lot-q,.lot.sold .thumb{opacity:.45}
+.lot.sold .lot-price{color:var(--dim)}
+.panel{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.panel h4{margin:0 0 8px;font-size:14.5px}
+.buy-form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.buy-form .full,.buy-form .note{grid-column:1/-1}
+.buy-form .btn.primary{justify-self:start;width:auto}
+.pw-form{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px}
+.pw-form .field{flex:0 1 280px}
+.pw-form .note{width:100%;margin-top:0}
+.manage-act{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.manage-act .btn.text{margin-left:auto}
+.reqs{margin-bottom:20px}
+.req{padding:8px 0;border-top:1px solid var(--hair)}
+.req-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 14px;font-size:13px;color:var(--dim)}
+.req-head strong{font-size:14.5px;color:var(--text)}
+.req .phone{font:700 19px/1.3 var(--num)}
+.req p{font-size:14px;color:var(--soft);white-space:pre-wrap}
+@media (max-width:640px){
+  .lot .tip-in.has-thumb{grid-template-columns:1fr}
+  .draft{grid-template-columns:1fr}
+  .item-form{grid-template-columns:1fr 1fr}
+  .item-form .w4{grid-column:1/-1}
+  .search .toolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .search .toolbar .field,.search .toolbar .field.short{width:auto;min-width:0}
+  .search .toolbar .field label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lot-price{margin-left:0;order:-1;width:100%}
+  .lot-act{margin-left:auto}
 }

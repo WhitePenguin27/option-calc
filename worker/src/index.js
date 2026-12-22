@@ -1,0 +1,297 @@
+/* 옵션 티어 리스트와 거래 게시판 서버 (Cloudflare Worker + D1) */
+import calc from "../../options.js";
+import * as discord from "./discord.js";
+import {hmac, sha256, sameText, randomId, hashPassword} from "./crypto.js";
+
+const {OPTIONS, quality} = calc;
+const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
+const TIERS = ["S", "A", "B", "C", "D", "?"],      // "?" = 확인불가, null = 미정 (유효옵은 1 유효, 0 쓰레기, 2 확인불가, null 미정)
+  PAGE = 30, MAX_ITEMS = 20, MAX_IMAGE = 200 * 1024, KEEP_REQUESTS = 30 * DAY;
+
+class Fail extends Error { constructor(status, message) { super(message); this.status = status; } }
+const fail = (status, message) => { throw new Fail(status, message); };
+
+/* ───────── 입력 검사 ───────── */
+function text(v, label, max, required) {
+  const s = typeof v === "string" ? v.replace(/[\u0000-\u0009\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e]/g, "").trim() : "";
+  if (required && !s) fail(400, `${label}을(를) 입력해 주세요.`);
+  if (s.length > max) fail(400, `${label}은(는) ${max}자까지 쓸 수 있습니다.`);
+  return s;
+}
+function itemFields(b) {
+  const o = Object.hasOwn(OPTIONS, b.option) ? OPTIONS[b.option] : fail(400, "옵션을 골라 주세요.");
+  if (typeof b.value !== "number" || !isFinite(b.value)) fail(400, `${o.name}의 수치를 입력해 주세요.`);
+  const abs = Math.round(Math.abs(b.value) * 100) / 100;
+  if (abs < o.lo - 1e-9 || abs > o.hi + 1e-9) fail(400, `${o.name}의 수치는 ${o.lo} ~ ${o.hi}% 사이여야 합니다.`);
+  let price = b.price == null || b.price === "" ? null : b.price;
+  if (price !== null && !(Number.isInteger(price) && price > 0 && price <= 1e7)) fail(400, "가격은 만원 단위의 정수로 입력해 주세요.");
+  return {option: o.name, job: o.job, value: o.neg ? -abs : abs, quality: quality(o.name, abs), price, memo: text(b.memo, "메모", 200),
+    name: text(b.name, "옷 이름", 40), gender: ["m", "f"].includes(b.gender) ? b.gender : null};
+}
+async function body(req) {
+  if (+(req.headers.get("content-length") || 0) > 64 * 1024) fail(413, "보낸 내용이 너무 깁니다.");
+  let b; try { b = await req.json(); } catch { fail(400, "요청을 읽지 못했습니다."); }
+  return b && typeof b === "object" ? b : fail(400, "요청을 읽지 못했습니다.");
+}
+
+/* ───────── 횟수 제한 (IP는 해시로만, 기간이 지나면 지움) ───────── */
+async function limit(c, name, max, ms) {
+  const key = name + ":" + (await hmac(c.env.SECRET, "ip:" + c.ip)).slice(0, 24);
+  await limitKey(c, key, max, ms);
+}
+async function limitKey(c, key, max, ms) {
+  const r = await c.db.prepare(`INSERT INTO rates (key, n, reset) VALUES (?1, 1, ?2)
+    ON CONFLICT (key) DO UPDATE SET n = CASE WHEN reset < ?3 THEN 1 ELSE n + 1 END, reset = CASE WHEN reset < ?3 THEN ?2 ELSE reset END
+    RETURNING n, reset`).bind(key, c.now + ms, c.now).first();
+  if (r.n > max) fail(429, `너무 자주 시도했습니다. ${Math.max(1, Math.ceil((r.reset - c.now) / MIN))}분 뒤에 다시 해 주세요.`);
+}
+
+/* ───────── 로그인, 권한 ───────── */
+const admins = env => (env.ADMIN_DISCORD_IDS || "").split(/[\s,]+/).filter(Boolean);
+async function user(c) {
+  if (c.user !== undefined) return c.user;
+  const m = /^Bearer ([0-9a-f]{64})$/.exec(c.req.headers.get("authorization") || "");
+  const u = m && await c.db.prepare(`SELECT u.* FROM sessions s JOIN users u USING (discord_id) WHERE s.hash = ? AND s.expires > ?`)
+    .bind(await sha256(m[1]), c.now).first();
+  return c.user = u ? {...u, admin: admins(c.env).includes(u.discord_id), session: m[1]} : null;
+}
+const needUser = async c => await user(c) || fail(401, "디스코드 연동이 필요합니다.");
+// 비밀번호를 맞힌 사람에게 주는 관리 표: 글번호.만료.서명
+const manageSig = (c, id, exp) => hmac(c.env.SECRET, `manage:${id}.${exp}`);
+async function manageToken(c, id) { const exp = c.now + 2 * HOUR; return `${id}.${exp}.${await manageSig(c, id, exp)}`; }
+async function needManage(c, post, ownerOnly) {
+  const u = await user(c);
+  if (u && ((u.admin && !ownerOnly) || (post.discord_id && post.discord_id === u.discord_id))) return;
+  const [id, exp, sig] = (c.req.headers.get("x-manage") || "").split(".");
+  if (!post.discord_id && id === post.id && +exp > c.now && sameText(sig, await manageSig(c, id, exp))) return;
+  fail(403, "이 글을 관리할 권한이 없습니다. 비밀번호를 다시 입력해 주세요.");
+}
+async function itemOf(c, id) {
+  return await c.db.prepare("SELECT * FROM items WHERE id = ?").bind(id).first() || fail(404, "이미 지워진 판매글입니다.");
+}
+async function managedItem(c, id, ownerOnly) {
+  const item = await itemOf(c, id);
+  await needManage(c, await c.db.prepare("SELECT * FROM posts WHERE id = ?").bind(item.post_id).first(), ownerOnly);
+  return item;
+}
+
+/* ───────── 기능 ───────── */
+const routes = [];
+const on = (method, path, fn) => routes.push([method, new RegExp("^/api" + path.replace(/:(\w+)/g, "(?<$1>[^/]+)") + "$"), fn]);
+
+on("GET", "/me", async c => {
+  const u = await user(c);
+  return {discord: discord.ready(c.env), joins: !!c.env.DISCORD_GUILD_ID, user: u && {name: u.name, admin: u.admin, dm: !!u.dm_ok}};
+});
+on("POST", "/logout", async c => {
+  const u = await user(c);
+  if (u) await c.db.prepare("DELETE FROM sessions WHERE hash = ?").bind(await sha256(u.session)).run();
+  return {};
+});
+on("POST", "/me/test-dm", async c => {
+  const u = await needUser(c);
+  await limitKey(c, "testdm:" + u.discord_id, 5, 10 * MIN);
+  const ok = await discord.dm(c.env, u.discord_id, {content: "거래 게시판 알림 시험입니다. 구매 요청이 오면 여기로 보내 드립니다."});
+  await c.db.prepare("UPDATE users SET dm_ok = ? WHERE discord_id = ?").bind(+ok, u.discord_id).run();
+  return {ok};
+});
+
+/* 디스코드 연동. 결과는 주소 뒤 # 부분으로만 돌려줘 서버 기록에 남지 않는다. */
+const PAGES = {trade: "trade.html", tiers: "tiers.html"};
+on("GET", "/auth/discord", async c => {
+  if (!discord.ready(c.env)) fail(503, "디스코드 연동이 아직 준비되지 않았습니다.");
+  const nonce = c.url.searchParams.get("nonce") || "", back = c.url.searchParams.get("back");
+  if (!/^[0-9a-f]{32}$/.test(nonce) || !Object.hasOwn(PAGES, back)) fail(400, "잘못된 연동 요청입니다.");
+  const s = `${nonce}.${back}.${c.now + 10 * MIN}`;
+  return Response.redirect(discord.authorizeUrl(c.env, c.url.origin, `${s}.${await hmac(c.env.SECRET, "state:" + s)}`), 302);
+});
+on("GET", "/auth/callback", async c => {
+  const [nonce, back, exp, sig] = (c.url.searchParams.get("state") || "").split(".");
+  if (!Object.hasOwn(PAGES, back) || !(+exp > c.now) || !sameText(sig, await hmac(c.env.SECRET, `state:${nonce}.${back}.${exp}`)))
+    fail(400, "연동 시간이 지났습니다. 사이트에서 다시 시도해 주세요.");
+  const go = q => new Response(null, {status: 302, headers: {location: c.env.SITE_URL + PAGES[back] + "#" + new URLSearchParams(q), "cache-control": "no-store", "referrer-policy": "no-referrer"}});
+  const code = c.url.searchParams.get("code");
+  if (!code) return go({login: "cancel"});
+  const who = await discord.login(c.env, c.url.origin, code);
+  if (!who) return go({login: "fail"});
+  const token = randomId(32), had = await c.db.prepare("SELECT dm_ok FROM users WHERE discord_id = ?").bind(who.id).first();
+  const ok = had?.dm_ok ? true : await discord.dm(c.env, who.id, {content: "거래 게시판에 연동했습니다. 내 판매글에 구매 요청이 오면 여기로 보내 드립니다."});
+  await c.db.batch([
+    c.db.prepare("INSERT INTO users (discord_id, name, dm_ok) VALUES (?1, ?2, ?3) ON CONFLICT (discord_id) DO UPDATE SET name = ?2, dm_ok = ?3").bind(who.id, who.name, +ok),
+    c.db.prepare("INSERT INTO sessions (hash, discord_id, expires) VALUES (?, ?, ?)").bind(await sha256(token), who.id, c.now + 30 * DAY),
+  ]);
+  return go({login: "ok", nonce, token});
+});
+
+/* 티어 */
+on("GET", "/tiers", async c => {
+  const [t, n] = await c.db.batch([
+    c.db.prepare("SELECT option, tier, valid, comment, updated FROM tiers"),
+    c.db.prepare("SELECT option, COUNT(*) AS n FROM items WHERE sold = 0 GROUP BY option")]);
+  return {tiers: t.results, selling: Object.fromEntries(n.results.map(r => [r.option, r.n]))};
+});
+on("PUT", "/tiers", async c => {
+  if (!(await needUser(c)).admin) fail(403, "티어는 관리자만 고칠 수 있습니다.");
+  const b = await body(c.req);
+  if (!Object.hasOwn(OPTIONS, b.option)) fail(400, "없는 옵션입니다.");
+  if (b.tier !== null && !TIERS.includes(b.tier)) fail(400, "없는 티어입니다.");
+  if (![null, 0, 1, 2].includes(b.valid)) fail(400, "유효옵 값이 잘못됐습니다.");
+  const row = {option: b.option, tier: b.tier, valid: b.valid, comment: text(b.comment, "코멘트", 300), updated: c.now};
+  await c.db.prepare(`INSERT INTO tiers (option, tier, valid, comment, updated) VALUES (?1, ?2, ?3, ?4, ?5)
+    ON CONFLICT (option) DO UPDATE SET tier = ?2, valid = ?3, comment = ?4, updated = ?5`).bind(...Object.values(row)).run();
+  return row;
+});
+
+/* 판매글 목록과 검색 */
+const SORTS = {new: "i.created DESC, i.id", cheap: "i.price IS NULL, i.price, i.id", quality: "i.quality DESC, i.id"};
+on("GET", "/items", async c => {
+  const p = c.url.searchParams, where = [], args = [];
+  const add = (sql, ...a) => { where.push(sql); args.push(...a); };
+  const number = k => { const v = p.get(k); return v && isFinite(+v) ? +v : null; };
+  const mine = p.get("mine") === "1" ? await needUser(c) : null;
+  if (mine) add("p.discord_id = ?", mine.discord_id);
+  if (p.get("id")) add("i.id = ?", p.get("id"));
+  else if (!mine && p.get("sold") !== "1") add("i.sold = 0");
+  for (const w of (p.get("q") || "").slice(0, 60).split(/\s+/).filter(Boolean).slice(0, 5))
+    add("instr(lower(replace(i.option || '|' || i.job || '|' || p.nick || '|' || i.name || '|' || i.memo, ' ', '')), lower(?)) > 0", w);
+  if (p.get("job")) add("i.job = ?", p.get("job"));
+  if (["m", "f"].includes(p.get("gender"))) add("i.gender = ?", p.get("gender"));
+  if (TIERS.includes(p.get("tier"))) add("t.tier = ?", p.get("tier"));
+  if (p.get("valid") === "1") add("t.valid = 1");
+  if (number("minq") !== null) add("i.quality >= ?", number("minq") / 100 - 1e-9);
+  if (number("maxp") !== null) add("i.price <= ?", number("maxp"));
+  const from = `FROM items i JOIN posts p ON p.id = i.post_id LEFT JOIN tiers t ON t.option = i.option ${where.length ? "WHERE " + where.join(" AND ") : ""}`;
+  const page = Math.min(Math.max(Math.floor(number("page") || 0), 0), 1000);
+  const [rows, count] = await c.db.batch([
+    c.db.prepare(`SELECT i.id, i.post_id AS post, i.option, i.value, i.price, i.memo, i.name, i.gender, i.has_image AS image, i.sold, i.created, p.nick,
+      p.discord_id IS NOT NULL AS discord, t.tier, t.valid ${mine ? ", (SELECT COUNT(*) FROM requests r WHERE r.item_id = i.id) AS requests" : ""}
+      ${from} ORDER BY i.sold, ${SORTS[Object.hasOwn(SORTS, p.get("sort")) ? p.get("sort") : "new"]} LIMIT ${PAGE} OFFSET ${page * PAGE}`).bind(...args),
+    c.db.prepare(`SELECT COUNT(*) AS n ${from}`).bind(...args)]);
+  return {items: rows.results, total: count.results[0].n, more: (page + 1) * PAGE < count.results[0].n};
+});
+
+on("POST", "/posts", async c => {
+  const b = await body(c.req), u = await user(c), nick = text(b.nick, "닉네임", 20, true);
+  if (!Array.isArray(b.items) || !b.items.length) fail(400, "판매할 아이템을 하나 이상 넣어 주세요.");
+  if (b.items.length > MAX_ITEMS) fail(400, `한 번에 ${MAX_ITEMS}개까지 올릴 수 있습니다.`);
+  const items = b.items.map(i => ({id: randomId(8), ...itemFields(i || {})}));
+  let salt = null, hash = null;
+  if (!u) {
+    if (typeof b.password !== "string" || b.password.length < 4 || b.password.length > 64) fail(400, "비밀번호는 4 ~ 64자로 정해 주세요.");
+    salt = randomId(16);
+  }
+  await limit(c, "post", 10, HOUR);
+  if (!u) hash = await hashPassword(c.env.SECRET, salt, b.password);
+  const id = randomId(8);
+  await c.db.batch([
+    c.db.prepare("INSERT INTO posts (id, nick, discord_id, pw_salt, pw_hash, created) VALUES (?, ?, ?, ?, ?, ?)").bind(id, nick, u ? u.discord_id : null, salt, hash, c.now),
+    ...items.map(i => c.db.prepare("INSERT INTO items (id, post_id, option, job, value, quality, price, memo, name, gender, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(i.id, id, i.option, i.job, i.value, i.quality, i.price, i.memo, i.name, i.gender, c.now))]);
+  return {post: id, items: items.map(i => i.id), manage: u ? null : await manageToken(c, id)};
+});
+on("POST", "/posts/:id/unlock", async (c, {id}) => {
+  const b = await body(c.req);
+  await limit(c, "pw:" + id, 8, 15 * MIN);
+  await limitKey(c, "pw:" + id, 60, 15 * MIN);
+  const post = await c.db.prepare("SELECT * FROM posts WHERE id = ?").bind(id).first() || fail(404, "이미 지워진 판매글입니다.");
+  if (post.discord_id) fail(403, "디스코드로 올린 글입니다. 올린 계정으로 연동하면 관리할 수 있습니다.");
+  if (typeof b.password !== "string" || b.password.length > 64 || !sameText(post.pw_hash, await hashPassword(c.env.SECRET, post.pw_salt, b.password))) fail(403, "비밀번호가 맞지 않습니다.");
+  return {manage: await manageToken(c, id)};
+});
+
+on("PATCH", "/items/:id", async (c, {id}) => {
+  const old = await managedItem(c, id), b = await body(c.req);
+  const f = itemFields({option: old.option, value: old.value, price: old.price, memo: old.memo, name: old.name, gender: old.gender, ...b});
+  const sold = b.sold == null ? old.sold : +!!b.sold;
+  await c.db.prepare("UPDATE items SET option = ?, job = ?, value = ?, quality = ?, price = ?, memo = ?, name = ?, gender = ?, sold = ? WHERE id = ?")
+    .bind(f.option, f.job, f.value, f.quality, f.price, f.memo, f.name, f.gender, sold, id).run();
+  return {option: f.option, value: f.value, price: f.price, memo: f.memo, name: f.name, gender: f.gender, sold};
+});
+on("DELETE", "/items/:id", async (c, {id}) => {
+  const item = await managedItem(c, id);
+  await c.db.batch([
+    c.db.prepare("DELETE FROM requests WHERE item_id = ?").bind(id), c.db.prepare("DELETE FROM images WHERE item_id = ?").bind(id),
+    c.db.prepare("DELETE FROM items WHERE id = ?").bind(id),
+    c.db.prepare("DELETE FROM posts WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM items WHERE post_id = ?1)").bind(item.post_id)]);
+  return {};
+});
+
+/* 캡처 이미지 */
+function imageType(b) {
+  const s = String.fromCharCode(...b.slice(0, 12));
+  return s.startsWith("\x89PNG") ? "image/png" : s.startsWith("\xff\xd8\xff") ? "image/jpeg" : s.startsWith("RIFF") && s.endsWith("WEBP") ? "image/webp" : null;
+}
+on("PUT", "/items/:id/image", async (c, {id}) => {
+  await managedItem(c, id);
+  if (+(c.req.headers.get("content-length") || 0) > MAX_IMAGE) fail(413, "캡처 용량이 너무 큽니다.");
+  const data = new Uint8Array(await c.req.arrayBuffer()), type = imageType(data);
+  if (data.length > MAX_IMAGE) fail(413, "캡처 용량이 너무 큽니다.");
+  if (!type) fail(400, "PNG, JPG, WEBP 이미지만 올릴 수 있습니다.");
+  await c.db.batch([
+    c.db.prepare("INSERT OR REPLACE INTO images (item_id, type, data) VALUES (?, ?, ?)").bind(id, type, data.buffer),
+    c.db.prepare("UPDATE items SET has_image = 1 WHERE id = ?").bind(id)]);
+  return {};
+});
+on("GET", "/items/:id/image", async (c, {id}) => {
+  const r = await c.db.prepare("SELECT type, data FROM images WHERE item_id = ?").bind(id).first() || fail(404, "캡처가 없습니다.");
+  return new Response(new Uint8Array(r.data), {headers: {"content-type": r.type, "cache-control": "public, max-age=86400", "content-security-policy": "default-src 'none'"}});
+});
+
+/* 구매 요청 */
+on("POST", "/items/:id/requests", async (c, {id}) => {
+  const b = await body(c.req), nick = text(b.nick, "닉네임", 20, true), phone = text(b.phone, "전화번호", 15, true), message = text(b.message, "요청 문구", 300, true);
+  if (!/^\d[\d-]{1,13}\d$/.test(phone)) fail(400, "전화번호는 숫자와 - 로만 적어 주세요.");
+  const item = await itemOf(c, id);
+  if (item.sold) fail(409, "이미 판매가 끝난 아이템입니다.");
+  await limit(c, "req", 10, 10 * MIN);
+  await limit(c, "req:" + id, 3, HOUR);
+  const post = await c.db.prepare("SELECT discord_id FROM posts WHERE id = ?").bind(item.post_id).first(), rid = randomId(8);
+  await c.db.prepare("INSERT INTO requests (id, item_id, nick, phone, message, created) VALUES (?, ?, ?, ?, ?, ?)").bind(rid, id, nick, phone, message, c.now).run();
+  let sent = false;
+  if (post.discord_id) {
+    sent = await discord.dm(c.env, post.discord_id, discord.requestMessage(c.env, item, {nick, phone, message}));
+    await c.db.batch([c.db.prepare("UPDATE requests SET delivered = ? WHERE id = ?").bind(+sent, rid),
+      c.db.prepare("UPDATE users SET dm_ok = ? WHERE discord_id = ?").bind(+sent, post.discord_id)]);
+  }
+  return {sent};
+});
+on("GET", "/items/:id/requests", async (c, {id}) => {
+  await managedItem(c, id, true);          // 전화번호가 들어 있어 관리자에게도 보이지 않는다
+  return {requests: (await c.db.prepare("SELECT nick, phone, message, delivered, created FROM requests WHERE item_id = ? ORDER BY created DESC LIMIT 100").bind(id).all()).results};
+});
+
+/* ───────── 들어오는 요청 처리 ───────── */
+async function handle(req, env) {
+  const c = {req, env, url: new URL(req.url), db: env.DB, now: Date.now(), ip: req.headers.get("cf-connecting-ip") || "local"};
+  if (!env.SECRET) fail(503, "서버 설정(SECRET)이 아직 끝나지 않았습니다.");
+  for (const [method, re, fn] of routes) {
+    const m = method === req.method && re.exec(c.url.pathname);
+    if (m) { const r = await fn(c, m.groups || {}); return r instanceof Response ? r : Response.json(r, {headers: {"cache-control": "no-store"}}); }
+  }
+  fail(404, "없는 주소입니다.");
+}
+export default {
+  async fetch(req, env) {
+    let res;
+    if (req.method === "OPTIONS") res = new Response(null, {status: 204});
+    else try { res = await handle(req, env); } catch (e) {
+      if (!(e instanceof Fail)) console.error(e);
+      res = Response.json({error: e instanceof Fail ? e.message : "서버에서 문제가 생겼습니다. 잠시 뒤 다시 해 주세요."}, {status: e.status || 500, headers: {"cache-control": "no-store"}});
+    }
+    res = new Response(res.body, res);
+    res.headers.set("access-control-allow-origin", new URL(env.SITE_URL).origin);
+    res.headers.set("access-control-allow-headers", "authorization, content-type, x-manage");
+    res.headers.set("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE");
+    res.headers.set("access-control-max-age", "86400");
+    res.headers.set("vary", "origin");
+    res.headers.set("x-content-type-options", "nosniff");
+    return res;
+  },
+  async scheduled(_, env) {
+    const now = Date.now();
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM requests WHERE created < ?").bind(now - KEEP_REQUESTS),
+      env.DB.prepare("DELETE FROM sessions WHERE expires < ?").bind(now),
+      env.DB.prepare("DELETE FROM rates WHERE reset < ?").bind(now)]);
+  }
+};

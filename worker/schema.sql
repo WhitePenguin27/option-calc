@@ -1,0 +1,26 @@
+CREATE TABLE IF NOT EXISTS tiers (
+  option TEXT PRIMARY KEY, tier TEXT, valid INTEGER, comment TEXT NOT NULL DEFAULT '', updated INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS users (
+  discord_id TEXT PRIMARY KEY, name TEXT NOT NULL, dm_ok INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  hash TEXT PRIMARY KEY, discord_id TEXT NOT NULL, expires INTEGER NOT NULL
+);
+-- 판매글 하나에 아이템 여러 개. discord_id 가 있으면 디스코드로, 없으면 비밀번호로 관리
+CREATE TABLE IF NOT EXISTS posts (
+  id TEXT PRIMARY KEY, nick TEXT NOT NULL, discord_id TEXT, pw_salt TEXT, pw_hash TEXT, created INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS items (
+  id TEXT PRIMARY KEY, post_id TEXT NOT NULL, option TEXT NOT NULL, job TEXT NOT NULL, value REAL NOT NULL, quality REAL NOT NULL,
+  price INTEGER, memo TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', gender TEXT, has_image INTEGER NOT NULL DEFAULT 0, sold INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS items_list ON items (sold, created);
+CREATE INDEX IF NOT EXISTS items_post ON items (post_id);
+CREATE TABLE IF NOT EXISTS images (item_id TEXT PRIMARY KEY, type TEXT NOT NULL, data BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS requests (
+  id TEXT PRIMARY KEY, item_id TEXT NOT NULL, nick TEXT NOT NULL, phone TEXT NOT NULL, message TEXT NOT NULL,
+  delivered INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS requests_item ON requests (item_id, created);
+CREATE TABLE IF NOT EXISTS rates (key TEXT PRIMARY KEY, n INTEGER NOT NULL, reset INTEGER NOT NULL);
