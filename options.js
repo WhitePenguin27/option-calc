@@ -163,11 +163,22 @@ function gaugeEl(name, value, mini) {
     const l = cut[i], r = cut[i + 1], side = i > 1 ? "hi" : "lo", gap = i < 3 ? 2 : 0;
     const z = mk("i", "g-zone " + side); z.style.left = l + "%"; z.style.width = `calc(${r - l}% - ${gap}px)`; track.appendChild(z);
     if (pos > l || i === 0) { const f = mk("i", "g-fill " + side), full = pos >= r - 1e-6; f.style.left = l + "%"; f.style.width = full ? `calc(${r - l}% - ${gap}px)` : pos - l + "%"; track.appendChild(f); }
-    const t = mk("div", side + (i === at ? " on" : "")); t.append(mk("span", "", bandText(b, o.neg)), mk("b", "", pctShort(b.p))); bands.appendChild(t);
+    const t = mk("div", side), box = mk("p", i === at ? "on" : ""); box.append(mk("span", "", bandText(b, o.neg)), mk("b", "", pctShort(b.p)));
+    t.style.setProperty("--w", r - l + "%"); t.appendChild(box); bands.appendChild(t);
   });
   if (mini) { g.appendChild(track); return g; }
   const mark = mk("b", "g-mark"); mark.style.left = pos + "%"; track.appendChild(mark);
-  g.append(track, bands);
+  // 뒤의 두 칸은 글자보다 짧을 수 있어, 글자를 오른쪽에 모으고 칸과 선으로 잇는다
+  const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg"), lines = [2, 3].map(() => svg.appendChild(document.createElementNS(NS, "path")));
+  svg.setAttribute("class", "g-link"); svg.setAttribute("aria-hidden", "true");
+  const link = () => {
+    const w = g.clientWidth; if (!w) return;
+    const left = g.getBoundingClientRect().left;
+    lines.forEach((p, n) => { const b = bands.children[n + 2].firstChild.getBoundingClientRect(), l = cut[n + 2] / 100 * w + 5, r = cut[n + 3] / 100 * w - 5, from = l > r ? (l + r) / 2 : Math.min(Math.max((b.left + b.right) / 2 - left, l), r), to = Math.min(Math.max(from, b.left - left + 8), b.right - left - 8);
+      p.setAttribute("d", `M${from} 1V5L${to} 11V15`); });
+  };
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(link).observe(g);
+  g.append(track, svg, bands);
   return g;
 }
 
