@@ -3,12 +3,12 @@
    글꼴: Wanted Sans(본문·화면), Barlow Condensed(수치 전용 · 계기판 숫자 느낌). */
 :root{
   /* 화이트 (기본). mint·amber 는 글자와 선, -fill 은 막대처럼 넓게 칠하는 곳 */
-  --ink:#ffffff; --panel:#f5f8f6; --raise:#e9efec; --input:#ffffff; --btn:#ffffff; --line:#d3ddd8; --hair:#e6ecea; --edge:#b1c1b9; --hover:#dfe8e3;
-  --text:#14201b; --soft:#34443d; --dim:#586a62; --faint:#66776f;
-  --mint:#0a7650; --mint-fill:#27b07d; --mint-deep:#cdebdd; --mint-hover:#086242; --on-mint:#ffffff; --tint:#eaf7f1;
-  --amber:#935600; --amber-fill:#eda32b; --amber-deep:#f9e4bb; --bad:#bb3520;
-  --promo:#f0f5f2; --nav:rgba(255,255,255,.95); --arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23586a62' stroke-width='1.6'/%3E%3C/svg%3E");
-  --s-bg:#14201b; --s-ink:#ffffff; --a-bg:#41534b; --a-ink:#ffffff; --b-bg:#697c73; --b-ink:#ffffff; --c-bg:#b9c7c0; --c-ink:#14201b; --d-bg:#e1e8e4; --d-ink:#34443d; --unk-1:#eef3f0; --unk-2:#dde6e1;
+  --ink:#e9eeeb; --panel:#f3f6f4; --raise:#dfe7e3; --input:#f9fbfa; --btn:#f6f9f7; --line:#c8d3cd; --hair:#d9e1dd; --edge:#a5b6ae; --hover:#d8e2dd;
+  --text:#1d2a24; --soft:#374740; --dim:#51635b; --faint:#5b6d65;
+  --mint:#0b6d4b; --mint-fill:#27b07d; --mint-deep:#bfe0d0; --mint-hover:#095a3e; --on-mint:#f6faf8; --tint:#dcefe5;
+  --amber:#875000; --amber-fill:#e09a2b; --amber-deep:#efd9ae; --bad:#b03220;
+  --promo:#dfe7e3; --nav:rgba(233,238,235,.95); --arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23586a62' stroke-width='1.6'/%3E%3C/svg%3E");
+  --s-bg:#14201b; --s-ink:#ffffff; --a-bg:#41534b; --a-ink:#ffffff; --b-bg:#697c73; --b-ink:#ffffff; --c-bg:#aabab2; --c-ink:#14201b; --d-bg:#d3dcd7; --d-ink:#34443d; --unk-1:#e4eae7; --unk-2:#d3dcd7;
   color-scheme:light;
 
   --sans:"Wanted Sans Variable","Wanted Sans",-apple-system,BlinkMacSystemFont,"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;
