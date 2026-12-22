@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-700.css">
 <script src="theme.js?v=cdc083d3"></script>
-<link rel="stylesheet" href="style.css?v=d9342103">
+<link rel="stylesheet" href="style.css?v=a0a70310">
 </head>
 <body>
 <aside class="promo" aria-label="홍보">
@@ -99,14 +99,14 @@
         account(); });
       box.append(t, btn("slim", "내 판매글 복사하기", copyMine), test, btn("text", "연동 해제", logout));
     } else {
-      box.append(mk("p", "", "디스코드를 연동하면 비밀번호 없이 판매글을 관리하고, 구매 요청을 DM으로 받습니다. 디스코드 서버에는 들어가지 않습니다."), btn("slim", "디스코드 연동", () => startLogin("trade")));
+      box.append(mk("p", "", "디스코드를 연동하면 비밀번호 없이 판매글을 관리하고, 구매 요청을 DM으로 받습니다. 디스코드 서버에는 들어가지 않습니다."), btn("slim", "내 판매글 복사하기", copyMine), btn("slim", "디스코드 연동", () => startLogin("trade")));
     }
   }
 
   /* ───────── 내 판매글을 글로 복사 (디스코드 등에 붙여넣기) ───────── */
   const LIMIT = 2000;                                  // 디스코드 메시지 한 개의 글자 수
-  function shareText(items) {
-    const link = new URL("trade.html?seller=" + me.code, location.href).href, phone = (items.find(i => i.phone) || {}).phone;
+  function shareText(items, code) {
+    const link = new URL("trade.html?seller=" + code, location.href).href, phone = (items.find(i => i.phone) || {}).phone;
     const head = [link, "", `**${items[0].nick} 판매 목록** (${items.length}개)`], tail = phone ? ["", `인게임 전화 ${phone}`] : [];
     const lines = items.map(i => { const kind = [i.part, G[i.gender]].filter(Boolean).join(", "); return `* ${kind ? `[${kind}] ` : ""}${i.option} ${signed(i.option, i.value)}${unitOf(i.option)} / ${priceText(i.price)}`; });
     let n = lines.length; const make = () => [...head, ...lines.slice(0, n), ...(n < lines.length ? [`* 외 ${lines.length - n}개는 위 링크에서 볼 수 있습니다.`] : []), ...tail].join("\n");
@@ -114,20 +114,43 @@
     return make();
   }
   async function copyMine() {
-    const b = this, dlg = mk("dialog", "lot-dlg"), head = mk("div", "dlg-head"), note = mk("p", "note"), size = mk("p", "dim"); note.setAttribute("role", "status"); b.disabled = true;
-    try {
-      const items = [];
-      for (let p = 0; p < 30; p++) { const r = await api("GET", "/items?mine=1&page=" + p); items.push(...r.items.filter(i => !i.sold && OPTIONS[i.option])); if (!r.more || r.items.some(i => i.sold)) break; }
-      if (!items.length) return say("판매 중인 내 판매글이 없습니다. 판매글을 올린 뒤 복사해 주세요.", true);
-      const ta = input({rows: 14, value: shareText(items)}); ta.setAttribute("aria-label", "복사할 글");
-      const count = () => { const n = ta.value.length; size.textContent = `${n.toLocaleString("ko-KR")}자. ` + (n > LIMIT ? `디스코드는 한 번에 ${LIMIT.toLocaleString("ko-KR")}자까지 보낼 수 있습니다. 줄여 주세요.` : "복사하기 전에 여기서 고칠 수 있습니다."); size.className = n > LIMIT ? "warn-text" : "dim"; };
-      const copy = btn("primary", "복사하기", async () => {
-        try { await navigator.clipboard.writeText(ta.value); } catch (e) { ta.focus(); ta.select(); if (!document.execCommand("copy")) { note.className = "note err"; note.textContent = "복사하지 못했습니다. 글을 선택한 뒤 Ctrl+C를 눌러 주세요."; return; } }
-        note.className = "note"; note.textContent = "복사했습니다. 디스코드에 붙여넣으세요."; });
-      ta.addEventListener("input", count); count();
-      head.append(mk("h3", "", "내 판매글 복사하기"), btn("slim", "닫기", () => dlg.close())); dlg.append(head, ta, size, copy, note); dlg.classList.add("share-dlg");
-      dlg.addEventListener("close", () => dlg.remove()); document.body.appendChild(dlg); dlg.showModal(); copy.focus();
-    } catch (e) { say(e.message, true); } finally { b.disabled = false; }
+    const b = this;
+    if (!me) return askSeller();
+    b.disabled = true;
+    try { const items = await onSale("mine=1"); if (items.length) shareDialog(items, me.code); else say(NOTHING, true); }
+    catch (e) { say(e.message, true); } finally { b.disabled = false; }
+  }
+  const NOTHING = "판매 중인 내 판매글이 없습니다. 판매글을 올린 뒤 복사해 주세요.";
+  async function onSale(q) {
+    const items = [];
+    for (let p = 0; p < 30; p++) { const r = await api("GET", `/items?${q}&page=${p}`); items.push(...r.items.filter(i => !i.sold && OPTIONS[i.option])); if (!r.more || r.items.some(i => i.sold)) break; }
+    return items;
+  }
+  function openDialog(...els) {
+    const dlg = mk("dialog", "lot-dlg share-dlg"), head = mk("div", "dlg-head");
+    head.append(mk("h3", "", "내 판매글 복사하기"), btn("slim", "닫기", () => dlg.close())); dlg.append(head, ...els);
+    dlg.addEventListener("close", () => dlg.remove()); document.body.appendChild(dlg); dlg.showModal(); return dlg;
+  }
+  function askSeller() {                               // 연동하지 않았으면 글을 올릴 때 쓴 닉네임과 비밀번호로 찾는다
+    const f = mk("form", "share-find"), ids = mk("div", "ids"), note = mk("p", "note"), b = mk("button", "btn primary", "내 판매글 찾기"); note.setAttribute("role", "status");
+    const n = input({maxLength: 20, required: true, value: store.get(localStorage, "trade-nick") || "", autocomplete: "off"}), p = input({type: "password", maxLength: 64, required: true, autocomplete: "off"});
+    ids.append(field("닉네임", n), field("비밀번호", p));
+    f.append(mk("p", "dim", "판매글을 올릴 때 쓴 닉네임과 비밀번호를 적어 주세요. 둘 다 같은 글만 한 목록으로 묶입니다."), ids, b, note);
+    const dlg = openDialog(f); (n.value ? p : n).focus();
+    f.addEventListener("submit", e => { e.preventDefault(); run(b, note, async () => {
+      const {code} = await api("POST", "/seller", {nick: n.value, password: p.value}), items = await onSale("seller=" + code);
+      if (!items.length) throw new Error(NOTHING);
+      dlg.close(); shareDialog(items, code); }); });
+  }
+  function shareDialog(items, code) {
+    const note = mk("p", "note"), size = mk("p", "dim"); note.setAttribute("role", "status");
+    const ta = input({rows: 14, value: shareText(items, code)}); ta.setAttribute("aria-label", "복사할 글");
+    const count = () => { const n = ta.value.length; size.textContent = `${n.toLocaleString("ko-KR")}자. ` + (n > LIMIT ? `디스코드는 한 번에 ${LIMIT.toLocaleString("ko-KR")}자까지 보낼 수 있습니다. 줄여 주세요.` : "복사하기 전에 여기서 고칠 수 있습니다."); size.className = n > LIMIT ? "warn-text" : "dim"; };
+    const copy = btn("primary", "복사하기", async () => {
+      try { await navigator.clipboard.writeText(ta.value); } catch (e) { ta.focus(); ta.select(); if (!document.execCommand("copy")) { note.className = "note err"; note.textContent = "복사하지 못했습니다. 글을 선택한 뒤 Ctrl+C를 눌러 주세요."; return; } }
+      note.className = "note"; note.textContent = "복사했습니다. 디스코드에 붙여넣으세요."; });
+    ta.addEventListener("input", count); count();
+    openDialog(ta, size, copy, note); copy.focus();
   }
   function sellerBar(s) {                              // 판매자 링크로 들어왔을 때
     const box = $("sellerBar"); box.innerHTML = ""; box.hidden = !seller; if (!me) $("account").hidden = !!seller || !conf.discord; if (!seller) return;
@@ -188,7 +211,7 @@
     drop.addEventListener("drop", e => addFiles(e.dataTransfer.files));
     nick = input({maxLength: 20, value: store.get(localStorage, "trade-nick") || (me ? me.name.slice(0, 20) : ""), autocomplete: "off"});
     id.appendChild(field("닉네임", nick));
-    if (!me) { pw = input({type: "password", maxLength: 64, autocomplete: "new-password"}); id.appendChild(field("비밀번호 (수정하거나 지울 때 필요)", pw)); }
+    if (!me) { pw = input({type: "password", maxLength: 64, autocomplete: "new-password"}); id.appendChild(field("비밀번호 (수정, 삭제, 내 판매글 복사에 필요)", pw)); }
     const foot = mk("div", "compose-foot"); foot.append(id, send); contact = contactForm(lastContact(), !!me);
     box.append(drop, file, capture, btn("text", "캡처 없이 직접 입력", () => { drafts.push({option: null, value: null, price: null, name: "", part: null, gender: null, memo: ""}); showDrafts(); }), draftBox, contact, foot, composeNote);
     showDrafts();

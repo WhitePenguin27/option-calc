@@ -74,6 +74,8 @@ async function needManage(c, post, ownerOnly) {
   if (!post.discord_id && id === post.id && +exp > c.now && sameText(sig, await manageSig(c, id, exp))) return;
   fail(403, "이 글을 관리할 권한이 없습니다. 비밀번호를 다시 입력해 주세요.");
 }
+// 비밀번호로 올린 글을 묶는 코드. 닉네임과 비밀번호가 모두 같아야 같은 값이 나온다
+const sellerCode = async (c, nick, password) => "p" + (await hmac(c.env.SECRET, `seller:${JSON.stringify([nick, password])}`)).slice(0, 16);
 async function itemOf(c, id) {
   return await c.db.prepare("SELECT * FROM items WHERE id = ?").bind(id).first() || fail(404, "이미 지워진 판매글입니다.");
 }
@@ -189,8 +191,9 @@ on("GET", "/items", async c => {
   if (mine) add("p.discord_id = ?", mine.discord_id);
   let seller;
   if (p.get("seller")) {
-    seller = await c.db.prepare("SELECT u.discord_id, p.nick FROM users u LEFT JOIN posts p ON p.discord_id = u.discord_id WHERE u.code = ? ORDER BY p.created DESC LIMIT 1").bind(p.get("seller")).first();
-    add("p.discord_id = ?", seller ? seller.discord_id : "");
+    const code = p.get("seller"), byPw = code.startsWith("p");
+    seller = byPw ? await c.db.prepare("SELECT nick FROM posts WHERE seller = ? LIMIT 1").bind(code).first() : await c.db.prepare("SELECT u.discord_id, p.nick FROM users u LEFT JOIN posts p ON p.discord_id = u.discord_id WHERE u.code = ? ORDER BY p.created DESC LIMIT 1").bind(code).first();
+    if (byPw) add("p.seller = ?", code); else add("p.discord_id = ?", seller ? seller.discord_id : "");
   }
   if (p.get("id")) add("i.id = ?", p.get("id"));
   else if (!mine && p.get("sold") !== "1") add("i.sold = 0");
@@ -219,20 +222,30 @@ on("POST", "/posts", async c => {
   if (!Array.isArray(b.items) || !b.items.length) fail(400, "판매할 아이템을 하나 이상 넣어 주세요.");
   if (b.items.length > MAX_ITEMS) fail(400, `한 번에 ${MAX_ITEMS}개까지 올릴 수 있습니다.`);
   const items = b.items.map(i => ({id: randomId(8), ...itemFields(i || {})}));
-  let salt = null, hash = null;
+  let salt = null, hash = null, code = null;
   if (!u) {
     if (typeof b.password !== "string" || b.password.length < 4 || b.password.length > 64) fail(400, "비밀번호는 4 ~ 64자로 정해 주세요.");
     salt = randomId(16);
   }
   await limit(c, "post", 10, HOUR);
-  if (!u) hash = await hashPassword(c.env.SECRET, salt, b.password);
+  if (!u) { hash = await hashPassword(c.env.SECRET, salt, b.password); code = await sellerCode(c, nick, b.password); }
   const id = randomId(8);
   await c.db.batch([
-    c.db.prepare("INSERT INTO posts (id, nick, discord_id, pw_salt, pw_hash, created, phone, phone_show, notify, via) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(id, nick, u ? u.discord_id : null, salt, hash, c.now, k.phone, k.phone_show, k.notify, k.via),
+    c.db.prepare("INSERT INTO posts (id, nick, discord_id, pw_salt, pw_hash, created, phone, phone_show, notify, via, seller) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(id, nick, u ? u.discord_id : null, salt, hash, c.now, k.phone, k.phone_show, k.notify, k.via, code),
     ...items.map(i => c.db.prepare("INSERT INTO items (id, post_id, option, job, value, quality, price, memo, name, gender, part, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .bind(i.id, id, i.option, i.job, i.value, i.quality, i.price, i.memo, i.name, i.gender, i.part, c.now))]);
   return {post: id, items: items.map(i => i.id), manage: u ? null : await manageToken(c, id)};
+});
+// 연동하지 않은 판매자: 닉네임과 비밀번호로 내 판매자 링크 찾기
+on("POST", "/seller", async c => {
+  const b = await body(c.req), nick = text(b.nick, "닉네임", 20, true);
+  if (typeof b.password !== "string" || !b.password || b.password.length > 64) fail(400, "비밀번호를 적어 주세요.");
+  await limit(c, "seller", 8, 15 * MIN);
+  await limitKey(c, "seller:" + (await sha256(nick)).slice(0, 24), 60, 15 * MIN);
+  const code = await sellerCode(c, nick, b.password);
+  if (!await c.db.prepare("SELECT 1 FROM posts WHERE seller = ? LIMIT 1").bind(code).first()) fail(404, "닉네임이나 비밀번호가 맞지 않거나, 올린 판매글이 없습니다.");
+  return {code};
 });
 on("POST", "/posts/:id/unlock", async (c, {id}) => {
   const b = await body(c.req);

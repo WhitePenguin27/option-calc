@@ -95,6 +95,16 @@ try {
   ok("링크로 그 판매자의 판매 중인 글만", await by({seller: code}).then(r => r.total === 2 && r.seller.nick === "판매자" && r.items.every(i => sl.j.items.includes(i.id)) && !/discord_id|1000002/.test(JSON.stringify(r))));
   ok("판매자 안에서 검색, 없는 코드는 빈 목록", (await by({seller: code, minq: 60})).total === 1 && await by({seller: "없음"}).then(r => r.total === 0 && r.seller === null) && await by({seller: "1000002"}).then(r => r.total === 0));
   for (const i of sl.j.items) await call("DELETE", "/items/" + i, null, seller);
+  // 연동하지 않은 판매자: 닉네임과 비밀번호가 같은 글만 한 링크로
+  const noRates = () => execSync(`${wr} d1 execute option-trade --local --persist-to "${dir}" --command "DELETE FROM rates"`, {stdio: "ignore"}); noRates();
+  const pwPost = async (nick, password) => { const r = await call("POST", "/posts", {nick, password, items: [item]}); return {id: r.j.items[0], h: {"x-manage": r.j.manage}}; }, findPw = (nick, password) => call("POST", "/seller", {nick, password});
+  const pa = await pwPost("묶음", "abcd"), pb = await pwPost(" 묶음 ", "abcd"), pc = await pwPost("묶음", "다른비번"), pd = await pwPost("딴사람", "abcd"), f1 = await findPw("묶음", "abcd"), pwList = await by({seller: f1.j.code});
+  ok("닉네임과 비밀번호가 같은 글만 묶임", /^p[0-9a-f]{16}$/.test(f1.j.code) && pwList.total === 2 && pwList.seller.nick === "묶음" && [pa, pb].every(x => pwList.items.some(i => i.id === x.id)) && !/seller"?:"p|pw_|hash|salt/.test(JSON.stringify(pwList)));
+  ok("비밀번호가 다르면 다른 링크, 틀리면 거절", (await findPw("묶음", "다른비번")).j.code !== f1.j.code && (await findPw("묶음", "zzzz")).s === 404 && (await findPw("없는사람", "abcd")).s === 404 && (await findPw("묶음", "")).s === 400);
+  ok("디스코드로 올린 글은 비밀번호 찾기에 안 나옴", (await findPw("판매자", "abcd")).s === 404);
+  let blockedAt = 0; for (let i = 0; i < 10 && !blockedAt; i++) if ((await findPw("묶음", "x" + i)).s === 429) blockedAt = i + 1;
+  ok("비밀번호 찾기 반복 시도 차단", blockedAt > 0);
+  for (const x of [pa, pb, pc, pd]) await call("DELETE", "/items/" + x.id, null, x.h);
   // 연락 설정
   const seen = async id => (await call("GET", "/items?id=" + id)).j.items[0], dmCount = async () => (await fetch(D + "/dms").then(r => r.json())).dms.length;
   const cp = await call("POST", "/posts", {nick: "연락", items: [item], phone: "816-5356", phone_show: false, notify: false, via: ["phone", "discord"]}, seller), ci = cp.j.items[0], cu = `/posts/${cp.j.post}/contact`;
@@ -129,7 +139,7 @@ try {
   ok("정기 정리 실행", (await fetch(`http://127.0.0.1:${PORT}/cdn-cgi/handler/scheduled`)).status === 200);
   // 2주 지난 판매글: 일반 글만 지우고, 새 글·판매완료·관리자 글은 남긴다
   const one = async h => { const r = await call("POST", "/posts", {nick: "기한", ...(h ? {} : {password: "1234"}), items: [item]}, h); return {id: r.j.items[0], post: r.j.post, h: h || {"x-manage": r.j.manage}}; };
-  execSync(`${wr} d1 execute option-trade --local --persist-to "${dir}" --command "DELETE FROM rates"`, {stdio: "ignore"});      // 위에서 쓴 등록 횟수 비우기
+  noRates();      // 위에서 쓴 등록 횟수 비우기
   const oldPw = await one(), oldDc = await one(seller), fresh = await one(seller), done = await one(seller), boss = await one(adminAsSeller), edge = await one(seller);
   await call("PUT", `/items/${oldPw.id}/image`, png, oldPw.h); await call("POST", `/items/${oldDc.id}/requests`, buy); await call("PATCH", "/items/" + done.id, {sold: true}, seller);
   const age = (list, days) => execSync(`${wr} d1 execute option-trade --local --persist-to "${dir}" --command "UPDATE items SET created = ${Date.now() - days * 864e5} WHERE id IN (${list.map(x => `'${x.id}'`)}); UPDATE posts SET created = ${Date.now() - days * 864e5} WHERE id IN (${list.map(x => `'${x.post}'`)})"`, {stdio: "ignore"});

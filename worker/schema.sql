@@ -13,12 +13,14 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE TABLE IF NOT EXISTS admin_sessions (
   hash TEXT PRIMARY KEY, discord_id TEXT NOT NULL, expires INTEGER NOT NULL
 );
+-- seller: 비밀번호로 올린 글의 판매자 링크 코드. 닉네임과 비밀번호가 같으면 같은 코드가 된다 (서버 비밀 값으로 만들어 거꾸로 풀 수 없음)
 -- 판매글 하나에 아이템 여러 개. discord_id 가 있으면 디스코드로, 없으면 비밀번호로 관리
 -- phone_show: 1 이면 번호를 누구나 봄. notify: 0 이면 연동돼 있어도 DM 을 보내지 않음. via: 거래방식 (discord, phone 을 쉼표로)
 CREATE TABLE IF NOT EXISTS posts (
   id TEXT PRIMARY KEY, nick TEXT NOT NULL, discord_id TEXT, pw_salt TEXT, pw_hash TEXT, created INTEGER NOT NULL,
-  phone TEXT, phone_show INTEGER NOT NULL DEFAULT 0, notify INTEGER NOT NULL DEFAULT 1, via TEXT NOT NULL DEFAULT ''
+  phone TEXT, phone_show INTEGER NOT NULL DEFAULT 0, notify INTEGER NOT NULL DEFAULT 1, via TEXT NOT NULL DEFAULT '', seller TEXT
 );
+CREATE INDEX IF NOT EXISTS posts_seller ON posts (seller);
 -- part: 머리, 상의, 하의, 신발, 곡괭이, 삽, 낚시대, 도끼. 도구의 quality 는 -1 (최대치를 몰라 계산하지 않음)
 CREATE TABLE IF NOT EXISTS items (
   id TEXT PRIMARY KEY, post_id TEXT NOT NULL, option TEXT NOT NULL, job TEXT NOT NULL, value REAL NOT NULL, quality REAL NOT NULL,

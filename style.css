@@ -432,6 +432,8 @@ textarea.ctl{display:block;height:auto;padding:10px 12px;line-height:1.5;resize:
 #lots{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;margin-top:16px}
 #lots > .single,#lots > .empty{grid-column:1/-1}
 .seller-bar p{font-size:16px;color:var(--text)}
+.share-find .note{margin-top:10px}
+.share-find .btn{margin-top:14px}
 .share-dlg textarea{font-size:14px}
 .share-dlg .dim,.share-dlg .warn-text{margin:8px 0 14px;font-size:13.5px}
 .single{font-size:14px;color:var(--soft)}
