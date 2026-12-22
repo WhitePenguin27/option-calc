@@ -394,7 +394,7 @@ textarea.ctl{display:block;height:auto;padding:10px 12px;line-height:1.5;resize:
 .draft:first-child{margin-top:12px}
 .item-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:6px}
 .item-form .w2{grid-column:span 2}
-.item-form .w4{grid-column:span 1}
+.item-form .w4{grid-column:1/-1}
 .compose-foot{display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px;padding-top:16px;border-top:1px solid var(--line)}
 .ids{display:flex;flex:1;flex-wrap:wrap;gap:10px}
 .ids .field{flex:1;min-width:180px}
@@ -407,6 +407,15 @@ textarea.ctl{display:block;height:auto;padding:10px 12px;line-height:1.5;resize:
 .search .toolbar{margin-top:12px}
 .search .toolbar .field{min-width:104px}
 .search .toolbar select{width:100%}
+.parts{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.parts label{position:relative;cursor:pointer}
+.parts label:not(.tool) + .tool{margin-left:12px}
+@media (max-width:560px){.parts label:not(.tool) + .tool{margin-left:0}.parts span{padding-inline:12px}}
+.parts input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.parts span{display:block;padding:7px 14px;border:1px solid var(--edge);border-radius:4px;background:var(--btn);color:var(--soft);font-size:14px;font-weight:600}
+.parts label:hover span{background:var(--hover)}
+.parts input:checked + span{border-color:var(--mint);background:var(--mint-deep);color:var(--text)}
+.parts input:focus-visible + span{outline:2px solid var(--mint);outline-offset:2px}
 .checks{display:flex;align-items:center;flex-wrap:wrap;gap:8px 20px;margin-top:14px;font-size:14px;color:var(--soft)}
 .checks label{display:flex;align-items:center;gap:7px;cursor:pointer}
 .checks input{width:17px;height:17px;margin:0;accent-color:var(--mint)}
@@ -418,6 +427,8 @@ textarea.ctl{display:block;height:auto;padding:10px 12px;line-height:1.5;resize:
 /* 넓은 화면 4칸, 좁아지면 3칸, 2칸. 휴대폰은 한 칸에 캡처를 옆으로 */
 .wrap.wide{--w:1240px}
 .lot{display:grid}
+.tip.tool{--zone:var(--soft)}
+.tag.part{border-color:var(--edge);background:var(--raise);font-weight:600}
 .lot .tip-in{grid-template-rows:auto 1fr;gap:12px;padding:12px;align-items:stretch}
 .lot .tip-body{display:flex;flex-direction:column}
 .shot{display:block;aspect-ratio:7/5;background:#0e1513}

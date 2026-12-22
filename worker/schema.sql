@@ -15,9 +15,10 @@ CREATE TABLE IF NOT EXISTS admin_sessions (
 CREATE TABLE IF NOT EXISTS posts (
   id TEXT PRIMARY KEY, nick TEXT NOT NULL, discord_id TEXT, pw_salt TEXT, pw_hash TEXT, created INTEGER NOT NULL
 );
+-- part: 머리, 상의, 하의, 신발, 곡괭이, 삽, 낚시대, 도끼. 도구의 quality 는 -1 (최대치를 몰라 계산하지 않음)
 CREATE TABLE IF NOT EXISTS items (
   id TEXT PRIMARY KEY, post_id TEXT NOT NULL, option TEXT NOT NULL, job TEXT NOT NULL, value REAL NOT NULL, quality REAL NOT NULL,
-  price INTEGER, memo TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', gender TEXT, has_image INTEGER NOT NULL DEFAULT 0, sold INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL
+  price INTEGER, memo TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', gender TEXT, part TEXT, has_image INTEGER NOT NULL DEFAULT 0, sold INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS items_list ON items (sold, created);
 CREATE INDEX IF NOT EXISTS items_post ON items (post_id);

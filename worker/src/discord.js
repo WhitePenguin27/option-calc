@@ -44,7 +44,7 @@ export async function dm(env, userId, message) {
 const esc = s => s.replace(/[\\*_~`|>#\[\]()<:@-]/g, "\\$&");
 export function requestMessage(env, item, r) {
   const price = item.price ? item.price.toLocaleString("ko-KR") + "만원" : "가격 협의";
-  const cloth = [item.name, {m: "남", f: "여"}[item.gender]].filter(Boolean).join(", ");
+  const cloth = [item.part, item.name, {m: "남", f: "여"}[item.gender]].filter(Boolean).join(", ");
   return {content: `구매 요청이 왔습니다: ${item.option} ${Math.abs(item.value)}%`, embeds: [{
     title: `${item.option} ${item.value}%${cloth ? ` (${cloth})` : ""}`, url: `${env.SITE_URL}trade.html?item=${item.id}`, description: esc(r.message), color: 0x5fd6a4,
     fields: [{name: "닉네임", value: esc(r.nick), inline: true}, {name: "전화번호", value: r.phone, inline: true}, {name: "올린 가격", value: price, inline: true}]}]};

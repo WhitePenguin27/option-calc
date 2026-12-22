@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-700.css">
 <script src="theme.js?v=cdc083d3"></script>
-<link rel="stylesheet" href="style.css?v=a1ed5d77">
+<link rel="stylesheet" href="style.css?v=191e2536">
 </head>
 <body>
 <aside class="promo" aria-label="홍보">
@@ -40,7 +40,8 @@
   <section class="compose" id="compose" aria-label="판매글 올리기" hidden></section>
 
   <form class="search" id="search" role="search">
-    <div class="search-main"><input id="q" name="q" class="ctl" type="search" placeholder="옵션, 옷 이름, 닉네임, 메모 검색" aria-label="검색어"><button class="btn" type="submit">검색</button></div>
+    <div class="search-main"><input id="q" name="q" class="ctl" type="search" placeholder="옵션, 아이템 이름, 닉네임, 메모 검색" aria-label="검색어"><button class="btn" type="submit">검색</button></div>
+    <div class="parts" id="parts" role="radiogroup" aria-label="부위"></div>
     <div class="toolbar">
       <div class="field"><label for="job">직업</label><select id="job" name="job" class="ctl sm"><option value="">전체</option></select></div>
       <div class="field"><label for="tier">티어</label><select id="tier" name="tier" class="ctl sm"><option value="">전체</option></select></div>
@@ -61,8 +62,8 @@
   <footer class="foot">비공식 팬 게시판입니다. 거래는 게임 안에서 직접 하며, 이 사이트는 거래 결과를 보증하지 않습니다. <span id="adminLink"></span></footer>
 </main>
 
-<script src="options.js?v=238179a8"></script>
-<script src="recognize.js?v=3d4b85fc"></script>
+<script src="options.js?v=70762967"></script>
+<script src="recognize.js?v=c7890bf3"></script>
 <script src="autocapture.js?v=4a5c56a9"></script>
 <script src="api.js?v=69a665c9"></script>
 <script>
@@ -119,18 +120,19 @@
     id.appendChild(field("닉네임", nick));
     if (!me) { pw = input({type: "password", maxLength: 64, autocomplete: "new-password"}); id.appendChild(field("비밀번호 (수정하거나 지울 때 필요)", pw)); }
     const foot = mk("div", "compose-foot"); foot.append(id, send);
-    box.append(drop, file, capture, btn("text", "캡처 없이 직접 입력", () => { drafts.push({option: null, value: null, price: null, name: "", gender: null, memo: ""}); showDrafts(); }), draftBox, foot, composeNote);
+    box.append(drop, file, capture, btn("text", "캡처 없이 직접 입력", () => { drafts.push({option: null, value: null, price: null, name: "", part: null, gender: null, memo: ""}); showDrafts(); }), draftBox, foot, composeNote);
     showDrafts();
   }
   function itemForm(d, changed) {                      // 등록과 수정이 함께 쓰는 입력 칸. 값은 d 에 바로 담긴다.
     const g = mk("div", "item-form"), set = (k, el, f) => { el.addEventListener("input", () => { d[k] = f(el.value); if (changed) changed(); }); return el; };
     const n = v => v.trim() === "" || isNaN(+v) ? null : +v;
-    const range = () => d.option && OPTIONS[d.option] ? `수치 (${OPTIONS[d.option].lo} ~ ${OPTIONS[d.option].hi}%)` : "수치 (%)";
+    const range = () => d.option && OPTIONS[d.option] && !isTool(d.part) ? `수치 (${OPTIONS[d.option].lo} ~ ${OPTIONS[d.option].hi}%)` : "수치 (%)";
     const val = field(range(), set("value", input({type: "number", step: "0.1", inputMode: "decimal", value: d.value == null ? "" : num(Math.abs(d.value))}), n));
-    const opt = set("option", optionSelect(d.option, "옵션을 골라 주세요"), v => v || null); opt.addEventListener("input", () => { val.firstChild.textContent = range(); });
-    g.append(field("옵션", opt, "w2"), val,
+    const opt = set("option", optionSelect(d.option, "옵션을 골라 주세요"), v => v || null); const part = set("part", select([["", "골라 주세요"], ...PARTS.map(p => [p, p])], d.part || ""), v => v || null);
+    [opt, part].forEach(e => e.addEventListener("input", () => { val.firstChild.textContent = range(); }));
+    g.append(field("옵션", opt, "w2"), field("부위", part), val,
       field("가격 (만원)", set("price", input({type: "number", min: "1", step: "1", inputMode: "numeric", placeholder: "비우면 협의", value: d.price ?? ""}), n)),
-      field("옷 이름", set("name", input({maxLength: 40, value: d.name}), v => v), "w2"),
+      field("아이템 이름", set("name", input({maxLength: 40, value: d.name}), v => v), "w2"),
       field("성별", set("gender", select([["", "모름"], ["m", "남"], ["f", "여"]], d.gender || ""), v => v || null)),
       field("메모", set("memo", input({maxLength: 200, value: d.memo}), v => v), "w4"));
     return g;
@@ -161,7 +163,7 @@
     open(true);
     composeNote.className = "note err"; composeNote.textContent = imgs.length > room ? "한 번에 20개까지 올릴 수 있어 나머지 캡처는 넣지 않았습니다." : "";
     imgs.slice(0, room).forEach(f => {
-      const d = {option: null, value: null, price: null, name: "", gender: null, memo: "", reading: true}; drafts.push(d);
+      const d = {option: null, value: null, price: null, name: "", part: null, gender: null, memo: "", reading: true}; drafts.push(d);
       reading = reading.then(async () => {
         try { const img = cropItem(await loadImage(f)); if (!img) { drafts = drafts.filter(x => x !== d); composeNote.className = "note err"; composeNote.textContent = NO_WINDOW; return showDrafts(); } d.blob = await shrink(img); d.url = URL.createObjectURL(d.blob); showDrafts(); Object.assign(d, await readCapture(img)); }
         catch (e) { if (!d.blob) { drafts = drafts.filter(x => x !== d); composeNote.className = "note err"; composeNote.textContent = "열 수 없는 이미지가 있어 뺐습니다."; } }
@@ -171,10 +173,10 @@
     showDrafts();
   }
   async function submit() {
-    drafts.forEach((d, i) => { const at = drafts.length > 1 ? `${i + 1}번째 아이템: ` : ""; if (!d.option) throw new Error(at + "옵션을 골라 주세요."); if (d.value == null) throw new Error(at + "수치를 입력해 주세요."); });
+    drafts.forEach((d, i) => { const at = drafts.length > 1 ? `${i + 1}번째 아이템: ` : ""; if (!d.option) throw new Error(at + "옵션을 골라 주세요."); if (!d.part) throw new Error(at + "부위를 골라 주세요."); if (d.value == null) throw new Error(at + "수치를 입력해 주세요."); });
     if (!nick.value.trim()) throw new Error("닉네임을 입력해 주세요.");
     if (!me && pw.value.length < 4) throw new Error("비밀번호를 4자 이상으로 정해 주세요.");
-    const r = await api("POST", "/posts", {nick: nick.value, password: me ? undefined : pw.value, items: drafts.map(({option, value, price, name, gender, memo}) => ({option, value, price, name, gender, memo}))});
+    const r = await api("POST", "/posts", {nick: nick.value, password: me ? undefined : pw.value, items: drafts.map(({option, value, price, name, part, gender, memo}) => ({option, value, price, name, part, gender, memo}))});
     if (r.manage) setKey(r.post, r.manage);
     store.set(localStorage, "trade-nick", nick.value.trim());
     let lost = 0;
@@ -189,14 +191,14 @@
   /* ───────── 판매 목록 ───────── */
   const mine = it => !!it.own;
   function lot(it) {
-    const o = OPTIONS[it.option], el = mk("article", "tip lot " + (isHigh(it.option, it.value) ? "hi" : "lo") + (it.sold ? " sold" : "")), box = mk("div", "tip-in"), body = mk("div", "tip-body");
+    const o = OPTIONS[it.option], el = mk("article", "tip lot " + (isTool(it.part) ? "tool" : isHigh(it.option, it.value) ? "hi" : "lo") + (it.sold ? " sold" : "")), box = mk("div", "tip-in"), body = mk("div", "tip-body");
     if (it.image) { const a = mk("a"), im = mk("img", "thumb"); a.href = im.src = `${API}/items/${it.id}/image`; a.target = "_blank"; a.rel = "noopener"; im.alt = `${it.option} 캡처`; im.loading = "lazy"; a.className = "shot"; a.appendChild(im); box.appendChild(a); }
     else box.appendChild(mk("div", "shot none", "캡처 없음"));
     const head = mk("div", "tip-head"), name = mk("h3", "tip-name"), val = mk("div", "val");
     name.append(it.option); if (TIERS.includes(it.tier)) name.append(" ", tierMark(it.tier)); val.append(mk("span", "vnum", signed(it.option, it.value)), mk("span", "unit", "%")); head.append(name, val);
-    const q = mk("div", "lot-q"); q.append(gaugeEl(it.option, it.value, true), numUnit(mk("span"), "품질 " + (quality(it.option, it.value) * 100).toFixed(1) + "%"));
+    const q = mk("div", "lot-q"); if (isTool(it.part)) q.append(mk("span", "dim", `도구 (옷은 최대 ${o.hi}%)`)); else q.append(gaugeEl(it.option, it.value, true), numUnit(mk("span"), "품질 " + (quality(it.option, it.value) * 100).toFixed(1) + "%"));
     const cloth = [it.name, G[it.gender]].filter(Boolean).join(", "), meta = mk("div", "minor");
-    meta.append(mk("span", "tag", o.job)); if (it.valid === 1) meta.append(mk("span", "valid yes", "유효옵"));
+    if (it.part) meta.append(mk("span", "tag part", it.part)); meta.append(mk("span", "tag", o.job)); if (it.valid === 1) meta.append(mk("span", "valid yes", "유효옵"));
     if (cloth) meta.append(mk("span", "", cloth));
     const foot = mk("div", "lot-foot"), who = mk("div", "lot-who"), act = mk("div", "lot-act"), panel = mk("div", "panel"), dlg = mk("dialog", "lot-dlg"), title = mk("h3");
     who.append(mk("strong", "", it.nick), mk("span", "", ago(it.created)));
@@ -234,7 +236,7 @@
     const d = {...it}, note = mk("p", "note"), row = mk("div", "manage-act"), reqs = mk("div", "reqs"); note.setAttribute("role", "status");
     const act = fn => async function () { await run(this, note, async () => { try { await fn(); } catch (e) { if (e.status === 403 && owner && keys[it.post]) { setKey(it.post, null); managePanel(it, panel, el); throw new Error("관리 시간이 지났습니다. 비밀번호를 다시 입력해 주세요."); } throw e; } }); };
     const patch = async (c, msg) => { const was = it.option; Object.assign(it, await api("PATCH", `/items/${it.id}`, c, keys[it.post])); if (c.option && c.option !== was) it.tier = it.valid = null; const n = lot(it); el.replaceWith(n); say(msg); };
-    const save = btn("", "수정 저장", act(() => { if (!d.option) throw new Error("옵션을 골라 주세요."); return patch({option: d.option, value: d.value, price: d.price, name: d.name, gender: d.gender, memo: d.memo}, `수정했습니다: ${d.option}`); }));
+    const save = btn("", "수정 저장", act(() => { if (!d.option) throw new Error("옵션을 골라 주세요."); return patch({option: d.option, value: d.value, price: d.price, name: d.name, part: d.part, gender: d.gender, memo: d.memo}, `수정했습니다: ${d.option}`); }));
     const sold = btn("", it.sold ? "다시 판매" : "판매완료로 바꾸기", act(() => patch({sold: !it.sold}, it.sold ? "다시 판매 중으로 바꿨습니다." : "판매완료로 바꿨습니다.")));
     const del = btn("text", "삭제", function () { if (confirm(`"${it.option}" 판매글과 받은 구매 요청을 지울까요? 되돌릴 수 없습니다.`)) act(async () => { await api("DELETE", `/items/${it.id}`, null, keys[it.post]); el.remove(); say("판매글을 지웠습니다."); }).call(this); });
     row.append(save, sold, del);
@@ -248,6 +250,9 @@
   }
 
   /* ───────── 검색 ───────── */
+  [["", "전체"], ...PARTS.map(p => [p, p])].forEach(([v, t]) => {
+    const l = mk("label", isTool(v) ? "tool" : ""), r = input({type: "radio", name: "part", value: v, checked: !v, defaultChecked: !v}); r.className = "";
+    l.append(r, mk("span", "", t)); $("parts").appendChild(l); });
   JOBS.forEach(j => $("job").add(new Option(j, j))); TIERS.forEach(t => $("tier").add(new Option(t + "티어", t))); $("tier").add(new Option("확인불가", UNKNOWN));
   const query = () => { const q = new URLSearchParams(); if (single) q.set("id", single); else for (const [k, v] of new FormData(form)) if (String(v).trim()) q.set(k, String(v).trim()); return q; };
   async function load(more) {

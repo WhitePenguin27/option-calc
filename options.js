@@ -29,6 +29,20 @@ const OPTIONS = {};
 RAW.forEach((r, i) => { OPTIONS[r[1]] = {job: r[0], name: r[1], prob: r[2], lo: 0.1, hi: r[3], neg: !!r[4], idx: i}; });
 const NAMES = RAW.map(r => r[1]);
 
+/* ───────── 부위와 도구 ───────── */
+// 위 표의 최대치는 옷 기준이다. 도구는 더 높게 나올 수 있고 최대치를 아직 모르므로, 100%까지 받고 품질은 계산하지 않는다.
+const CLOTHES = ["머리", "상의", "하의", "신발"], TOOLS = ["곡괭이", "삽", "낚시대", "도끼"], PARTS = [...CLOTHES, ...TOOLS];
+const isTool = part => TOOLS.includes(part), maxOf = (name, part) => isTool(part) ? 100 : OPTIONS[name].hi;
+const PART_WORDS = [["머리", /모자|뿔|비니|헬멧|머리띠|가발|베레|캡(?![가-힣])|햇(?![가-힣])|두건/g], ["신발", /부츠|슈즈|스니커즈|신발|운동화|런닝화|워커|구두|샌들|슬리퍼|로퍼|힐(?![가-힣])/g],
+  ["하의", /하의|바지|슬림핏|팬츠|청바지|치마|스커트|레깅스|반바지|진(?![가-힣])/g], ["상의", /상의|셔츠|후드|코트|자켓|재킷|점퍼|패딩|니트|스웨터|조끼|가디건|블라우스|드레스|원피스|맨투맨|티(?![가-힣])/g],
+  ["곡괭이", /곡괭이/g], ["낚시대", /낚[시싯]대/g], ["도끼", /도끼/g], ["삽", /삽(?![가-힣])/g]];
+// 아이템 이름으로 부위 짐작. "정장 바지"처럼 종류는 이름 끝에 오므로 가장 뒤에 나온 낱말을 따른다
+function guessPart(name) {
+  let best = null, at = -1;
+  for (const [part, re] of PART_WORDS) for (const m of (name || "").matchAll(re)) if (m.index > at) { at = m.index; best = part; }
+  return best;
+}
+
 /* ───────── 공용 계산 ───────── */
 function quality(name, value) {
   const o = OPTIONS[name];
@@ -118,4 +132,4 @@ function gaugeEl(name, value, mini) {
   g.append(zones, track, scale);
   return g;
 }
-if (typeof module !== "undefined") module.exports = {RAW, OPTIONS, NAMES, quality};      // 거래 게시판 서버(worker)가 같은 표를 씀
+if (typeof module !== "undefined") module.exports = {RAW, OPTIONS, NAMES, PARTS, isTool, maxOf, quality};      // 거래 게시판 서버(worker)가 같은 표를 씀

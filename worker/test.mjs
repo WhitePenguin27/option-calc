@@ -27,9 +27,9 @@ const login = async (who, back = "trade") => {
 let n = 0; const ok = (name, c) => { assert.ok(c, name); n++; console.log("  ok", name); };
 try {
   for (let i = 0; ; i++) { try { await fetch(B + "/me"); break; } catch { if (i > 60) throw new Error("서버가 뜨지 않음\n" + log); await new Promise(r => setTimeout(r, 500)); } }
-  const item = {option: "시공 시간 감소", value: 4, price: 500, name: "검은색 정장 바지", gender: "m", memo: "직거래"};
+  const item = {option: "시공 시간 감소", value: 4, price: 500, name: "검은색 정장 바지", part: "하의", gender: "m", memo: "직거래"};
   // 비밀번호 판매글
-  const post = await call("POST", "/posts", {nick: "홍길동", password: "1234", items: [item, {option: "가꾸기 뜰 확률", value: 3}]});
+  const post = await call("POST", "/posts", {nick: "홍길동", password: "1234", items: [item, {option: "가꾸기 뜰 확률", value: 3, part: "머리"}]});
   ok("비밀번호로 등록", post.s === 200 && post.j.items.length === 2);
   const [a, neg] = post.j.items, M = {"x-manage": post.j.manage};
   ok("비밀번호 없이 등록 거절", (await call("POST", "/posts", {nick: "x", items: [item]})).s === 400);
@@ -53,6 +53,14 @@ try {
   const find = async q => (await call("GET", "/items?" + new URLSearchParams(q))).j.total;
   ok("옵션·옷 이름·닉네임 검색(띄어쓰기 무시)", await find({q: "시공시간"}) === 1 && await find({q: "정장바지"}) === 1 && await find({q: "홍길동 가꾸기"}) === 1 && await find({q: "없음"}) === 0);
   ok("조건 검색", await find({job: "건설"}) === 1 && await find({gender: "m"}) === 1 && await find({minq: 70}) === 1 && await find({maxp: 400}) === 0 && await find({maxp: 450}) === 1);
+  ok("부위로 검색", await find({part: "하의"}) === 1 && await find({part: "머리"}) === 1 && await find({part: "삽"}) === 0 && await find({q: "하의"}) === 1);
+  ok("부위 없으면 거절", (await call("POST", "/posts", {nick: "x", password: "1234", items: [{...item, part: undefined}]})).s === 400);
+  const tool = await call("POST", "/posts", {nick: "도구", password: "1234", items: [{...item, part: "곡괭이", value: 12.5, name: "강철 곡괭이"}]}), TM = {"x-manage": tool.j.manage}, ti = tool.j.items?.[0];
+  ok("도구는 옷의 최대치를 넘겨도 등록", tool.s === 200 && (await call("GET", "/items?part=" + encodeURIComponent("곡괭이"))).j.items[0].value === 12.5);
+  ok("도구는 최소 품질 검색에서 빠짐", await find({part: "곡괭이", minq: 1}) === 0);
+  ok("도구를 옷으로 바꾸면 범위 검사", (await call("PATCH", "/items/" + ti, {part: "상의"}, TM)).s === 400 && (await call("PATCH", "/items/" + ti, {part: "상의", value: 3}, TM)).j.part === "상의");
+  ok("100% 넘는 도구 거절", (await call("PATCH", "/items/" + ti, {part: "삽", value: 101}, TM)).s === 400);
+  await call("DELETE", "/items/" + ti, null, TM);
   ok("특수문자 검색 안전", await find({q: "%' OR 1=1 --"}) === 0);
   // 구매 요청 (디스코드 아님)
   const buy = {nick: "구매자", phone: "123-4567", message: "구매 원합니다 @everyone"};

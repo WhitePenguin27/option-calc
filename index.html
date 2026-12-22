@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-700.css">
 <script src="theme.js?v=cdc083d3"></script>
-<link rel="stylesheet" href="style.css?v=a1ed5d77">
+<link rel="stylesheet" href="style.css?v=191e2536">
 </head>
 <body>
 <aside class="promo" aria-label="홍보">
@@ -127,8 +127,8 @@
   <footer class="foot">비공식 팬 계산기입니다. 확률표는 게임 안 표시 기준이며 게임 업데이트로 달라질 수 있습니다.</footer>
 </main>
 
-<script src="options.js?v=238179a8"></script>
-<script src="recognize.js?v=3d4b85fc"></script>
+<script src="options.js?v=70762967"></script>
+<script src="recognize.js?v=c7890bf3"></script>
 <script src="autocapture.js?v=4a5c56a9"></script>
 <script>
 /* ───────── 계산 ───────── */
@@ -334,6 +334,7 @@ if (typeof document !== "undefined") (function () {
     try {
       status(`글자를 읽는 중… (${n}/${total}) 처음에는 인식 데이터를 내려받느라 조금 걸립니다.`);
       const r = await readCapture(img);
+      if (isTool(r.part) || r.option && Math.abs(r.value) > OPTIONS[r.option].hi) return status(`도구로 보입니다(${r.option || "옵션 모름"} ${r.value == null ? "" : num(Math.abs(r.value)) + "%"}). 도구는 옷보다 수치가 높게 나올 수 있고 최대치를 아직 몰라 확률을 계산할 수 없습니다.`, true);
       it.option = r.option; it.value = r.value;
       fix(it);
       status(it.option && it.value != null ? `읽었습니다: ${it.option} ${num(Math.abs(it.value))}%. 캡처와 맞는지 확인해 주세요.` : "일부를 읽지 못했습니다. 아래 카드에서 옵션 이름이나 수치를 눌러 직접 고쳐 주세요.", !(it.option && it.value != null));

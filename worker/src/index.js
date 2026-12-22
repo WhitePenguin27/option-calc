@@ -3,7 +3,7 @@ import calc from "../../options.js";
 import * as discord from "./discord.js";
 import {hmac, sha256, sameText, randomId, hashPassword} from "./crypto.js";
 
-const {OPTIONS, quality} = calc;
+const {OPTIONS, PARTS, isTool, maxOf, quality} = calc;
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const TIERS = ["S", "A", "B", "C", "D", "?"],      // "?" = 확인불가, null = 미정 (유효옵은 1 유효, 0 쓰레기, 2 확인불가, null 미정)
   PAGE = 36, MAX_ITEMS = 20, MAX_IMAGE = 200 * 1024, KEEP_REQUESTS = 30 * DAY;
@@ -20,13 +20,14 @@ function text(v, label, max, required) {
 }
 function itemFields(b) {
   const o = Object.hasOwn(OPTIONS, b.option) ? OPTIONS[b.option] : fail(400, "옵션을 골라 주세요.");
+  if (!PARTS.includes(b.part)) fail(400, "부위를 골라 주세요.");
   if (typeof b.value !== "number" || !isFinite(b.value)) fail(400, `${o.name}의 수치를 입력해 주세요.`);
   const abs = Math.round(Math.abs(b.value) * 100) / 100;
-  if (abs < o.lo - 1e-9 || abs > o.hi + 1e-9) fail(400, `${o.name}의 수치는 ${o.lo} ~ ${o.hi}% 사이여야 합니다.`);
+  if (abs < o.lo - 1e-9 || abs > maxOf(o.name, b.part) + 1e-9) fail(400, `${o.name}의 수치는 ${o.lo} ~ ${maxOf(o.name, b.part)}% 사이여야 합니다.`);
   let price = b.price == null || b.price === "" ? null : b.price;
   if (price !== null && !(Number.isInteger(price) && price > 0 && price <= 1e7)) fail(400, "가격은 만원 단위의 정수로 입력해 주세요.");
-  return {option: o.name, job: o.job, value: o.neg ? -abs : abs, quality: quality(o.name, abs), price, memo: text(b.memo, "메모", 200),
-    name: text(b.name, "옷 이름", 40), gender: ["m", "f"].includes(b.gender) ? b.gender : null};
+  return {option: o.name, job: o.job, value: o.neg ? -abs : abs, quality: isTool(b.part) ? -1 : quality(o.name, abs), part: b.part, price, memo: text(b.memo, "메모", 200),
+    name: text(b.name, "아이템 이름", 40), gender: ["m", "f"].includes(b.gender) ? b.gender : null};
 }
 async function body(req) {
   if (+(req.headers.get("content-length") || 0) > 64 * 1024) fail(413, "보낸 내용이 너무 깁니다.");
@@ -172,8 +173,9 @@ on("GET", "/items", async c => {
   if (p.get("id")) add("i.id = ?", p.get("id"));
   else if (!mine && p.get("sold") !== "1") add("i.sold = 0");
   for (const w of (p.get("q") || "").slice(0, 60).split(/\s+/).filter(Boolean).slice(0, 5))
-    add("instr(lower(replace(i.option || '|' || i.job || '|' || p.nick || '|' || i.name || '|' || i.memo, ' ', '')), lower(?)) > 0", w);
+    add("instr(lower(replace(i.option || '|' || i.job || '|' || p.nick || '|' || i.name || '|' || i.memo || '|' || ifnull(i.part, ''), ' ', '')), lower(?)) > 0", w);
   if (p.get("job")) add("i.job = ?", p.get("job"));
+  if (PARTS.includes(p.get("part"))) add("i.part = ?", p.get("part"));
   if (["m", "f"].includes(p.get("gender"))) add("i.gender = ?", p.get("gender"));
   if (TIERS.includes(p.get("tier"))) add("t.tier = ?", p.get("tier"));
   if (p.get("valid") === "1") add("t.valid = 1");
@@ -182,7 +184,7 @@ on("GET", "/items", async c => {
   const from = `FROM items i JOIN posts p ON p.id = i.post_id LEFT JOIN tiers t ON t.option = i.option ${where.length ? "WHERE " + where.join(" AND ") : ""}`;
   const page = Math.min(Math.max(Math.floor(number("page") || 0), 0), 1000);
   const [rows, count] = await c.db.batch([
-    c.db.prepare(`SELECT i.id, i.post_id AS post, i.option, i.value, i.price, i.memo, i.name, i.gender, i.has_image AS image, i.sold, i.created, p.nick,
+    c.db.prepare(`SELECT i.id, i.post_id AS post, i.option, i.value, i.price, i.memo, i.name, i.gender, i.part, i.has_image AS image, i.sold, i.created, p.nick,
       p.discord_id IS NOT NULL AS discord, t.tier, t.valid ${me ? ", p.discord_id IS ? AS own, CASE WHEN p.discord_id IS ? THEN (SELECT COUNT(*) FROM requests r WHERE r.item_id = i.id) END AS requests" : ""}
       ${from} ORDER BY i.sold, ${SORTS[Object.hasOwn(SORTS, p.get("sort")) ? p.get("sort") : "new"]} LIMIT ${PAGE} OFFSET ${page * PAGE}`).bind(...(me ? [me.discord_id, me.discord_id] : []), ...args),
     c.db.prepare(`SELECT COUNT(*) AS n ${from}`).bind(...args)]);
@@ -204,8 +206,8 @@ on("POST", "/posts", async c => {
   const id = randomId(8);
   await c.db.batch([
     c.db.prepare("INSERT INTO posts (id, nick, discord_id, pw_salt, pw_hash, created) VALUES (?, ?, ?, ?, ?, ?)").bind(id, nick, u ? u.discord_id : null, salt, hash, c.now),
-    ...items.map(i => c.db.prepare("INSERT INTO items (id, post_id, option, job, value, quality, price, memo, name, gender, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(i.id, id, i.option, i.job, i.value, i.quality, i.price, i.memo, i.name, i.gender, c.now))]);
+    ...items.map(i => c.db.prepare("INSERT INTO items (id, post_id, option, job, value, quality, price, memo, name, gender, part, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(i.id, id, i.option, i.job, i.value, i.quality, i.price, i.memo, i.name, i.gender, i.part, c.now))]);
   return {post: id, items: items.map(i => i.id), manage: u ? null : await manageToken(c, id)};
 });
 on("POST", "/posts/:id/unlock", async (c, {id}) => {
@@ -220,11 +222,11 @@ on("POST", "/posts/:id/unlock", async (c, {id}) => {
 
 on("PATCH", "/items/:id", async (c, {id}) => {
   const old = await managedItem(c, id), b = await body(c.req);
-  const f = itemFields({option: old.option, value: old.value, price: old.price, memo: old.memo, name: old.name, gender: old.gender, ...b});
+  const f = itemFields({option: old.option, value: old.value, price: old.price, memo: old.memo, name: old.name, gender: old.gender, part: old.part, ...b});
   const sold = b.sold == null ? old.sold : +!!b.sold;
-  await c.db.prepare("UPDATE items SET option = ?, job = ?, value = ?, quality = ?, price = ?, memo = ?, name = ?, gender = ?, sold = ? WHERE id = ?")
-    .bind(f.option, f.job, f.value, f.quality, f.price, f.memo, f.name, f.gender, sold, id).run();
-  return {option: f.option, value: f.value, price: f.price, memo: f.memo, name: f.name, gender: f.gender, sold};
+  await c.db.prepare("UPDATE items SET option = ?, job = ?, value = ?, quality = ?, price = ?, memo = ?, name = ?, gender = ?, part = ?, sold = ? WHERE id = ?")
+    .bind(f.option, f.job, f.value, f.quality, f.price, f.memo, f.name, f.gender, f.part, sold, id).run();
+  return {option: f.option, value: f.value, price: f.price, memo: f.memo, name: f.name, gender: f.gender, part: f.part, sold};
 });
 on("DELETE", "/items/:id", async (c, {id}) => {
   const item = await managedItem(c, id);

@@ -158,11 +158,13 @@ async function readParts(img) {
 }
 // 결과의 unsure: 수치를 사람이 한 번 더 봐야 함
 async function readCapture(img) {
-  const w = await getWorker(), out = {option: null, value: null, name: "", gender: guessGender(img), unsure: true};
+  const w = await getWorker(), out = {option: null, value: null, name: "", part: null, gender: guessGender(img), unsure: true};
   const p = await readParts(img).catch(() => null);
   if (p) {
-    out.option = p.option; out.name = p.name; out.gender = p.gender || out.gender;
-    if (p.option && p.value != null) { const o = OPTIONS[p.option]; if (p.value >= o.lo - 1e-9 && p.value <= o.hi + 1e-9) { out.value = o.neg ? -p.value : p.value; out.unsure = false; return out; } }
+    out.option = p.option; out.name = p.name; out.part = guessPart(p.name); out.gender = p.gender || out.gender;
+    if (p.option && p.value != null) { const o = OPTIONS[p.option]; if (p.value >= o.lo - 1e-9 && p.value <= maxOf(p.option, out.part) + 1e-9) { out.value = o.neg ? -p.value : p.value; out.unsure = false; return out; }
+      // 옷의 최대치를 넘으면 이름을 못 읽은 도구일 수 있다. 옷 범위에 맞춰 고치지 않고 읽은 그대로 둔다
+      if (!out.part && p.value > o.hi && p.value <= 100) { out.value = o.neg ? -p.value : p.value; return out; } }
   }
   for (const mode of ["rgb", "inv", "band"]) {
     const lines = (await w.recognize(variant(img, mode))).data.text.split("\n").map(l => l.trim()).filter(Boolean), r = parseLines(lines);
@@ -171,6 +173,8 @@ async function readCapture(img) {
     if (!out.name && mode !== "band") out.name = guessName(lines);
     if (out.option && !out.unsure) break;
   }
+  out.part = guessPart(out.name);
+  if (isTool(out.part)) { out.unsure = true; return out; }            // 도구는 범위를 몰라 수치를 고치지 않고 확인만 부탁한다
   if (out.option && out.value != null) { const v = fixValue(out.option, out.value); if (Math.abs(v) !== Math.abs(out.value)) out.unsure = true; out.value = v;
     const o = OPTIONS[out.option], m = Math.abs(v); if (m < o.lo - 1e-9 || m > o.hi + 1e-9) { out.value = null; out.unsure = true; } }      // 나올 수 없는 수치는 비워 두고 직접 적게 한다
   return out;
