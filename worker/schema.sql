@@ -7,6 +7,10 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS sessions (
   hash TEXT PRIMARY KEY, discord_id TEXT NOT NULL, expires INTEGER NOT NULL
 );
+-- 관리자 로그인은 판매자 연동과 따로 둔다
+CREATE TABLE IF NOT EXISTS admin_sessions (
+  hash TEXT PRIMARY KEY, discord_id TEXT NOT NULL, expires INTEGER NOT NULL
+);
 -- 판매글 하나에 아이템 여러 개. discord_id 가 있으면 디스코드로, 없으면 비밀번호로 관리
 CREATE TABLE IF NOT EXISTS posts (
   id TEXT PRIMARY KEY, nick TEXT NOT NULL, discord_id TEXT, pw_salt TEXT, pw_hash TEXT, created INTEGER NOT NULL

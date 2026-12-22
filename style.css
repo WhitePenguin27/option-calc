@@ -354,6 +354,8 @@ textarea.ctl{display:block;height:auto;padding:10px 12px;line-height:1.5;resize:
 .with-act .btn.primary{width:auto}
 .link-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin-top:20px;padding:10px 0;border-block:1px solid var(--line);font-size:14px;color:var(--soft)}
 .link-bar p{flex:1;min-width:240px}
+.admin-bar{color:var(--text)}
+.admin-bar + .link-bar{margin-top:0;border-top:0}
 .compose{margin:8px 0 28px;padding:20px;background:var(--panel);border:1px solid var(--line);border-radius:6px}
 .compose .drop{min-height:104px;height:auto;margin-bottom:8px}
 .draft{display:grid;grid-template-columns:150px minmax(0,1fr);gap:16px;padding:16px 0;border-top:1px solid var(--line)}

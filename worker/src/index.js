@@ -48,20 +48,26 @@ async function limitKey(c, key, max, ms) {
 
 /* ───────── 로그인, 권한 ───────── */
 const admins = env => (env.ADMIN_DISCORD_IDS || "").split(/[\s,]+/).filter(Boolean);
-async function user(c) {
-  if (c.user !== undefined) return c.user;
-  const m = /^Bearer ([0-9a-f]{64})$/.exec(c.req.headers.get("authorization") || "");
-  const u = m && await c.db.prepare(`SELECT u.* FROM sessions s JOIN users u USING (discord_id) WHERE s.hash = ? AND s.expires > ?`)
-    .bind(await sha256(m[1]), c.now).first();
-  return c.user = u ? {...u, admin: admins(c.env).includes(u.discord_id), session: m[1]} : null;
+// 판매자 연동(authorization)과 관리자 로그인(x-admin)은 서로 다른 로그인이다. 같은 계정이라도 판매자로 연동한 것만으로는 관리자 권한이 없다.
+async function sessionOf(c, table, header, form) {
+  const m = form.exec(c.req.headers.get(header) || "");
+  const u = m && await c.db.prepare(`SELECT u.* FROM ${table} s JOIN users u USING (discord_id) WHERE s.hash = ? AND s.expires > ?`).bind(await sha256(m[1]), c.now).first();
+  return u ? {...u, session: m[1]} : null;
+}
+async function user(c) { return c.user !== undefined ? c.user : c.user = await sessionOf(c, "sessions", "authorization", /^Bearer ([0-9a-f]{64})$/); }
+async function admin(c) {
+  if (c.admin !== undefined) return c.admin;
+  const a = await sessionOf(c, "admin_sessions", "x-admin", /^([0-9a-f]{64})$/);
+  return c.admin = a && admins(c.env).includes(a.discord_id) ? a : null;      // 관리자 목록에서 빠지면 바로 권한이 사라진다
 }
 const needUser = async c => await user(c) || fail(401, "디스코드 연동이 필요합니다.");
 // 비밀번호를 맞힌 사람에게 주는 관리 표: 글번호.만료.서명
 const manageSig = (c, id, exp) => hmac(c.env.SECRET, `manage:${id}.${exp}`);
 async function manageToken(c, id) { const exp = c.now + 2 * HOUR; return `${id}.${exp}.${await manageSig(c, id, exp)}`; }
 async function needManage(c, post, ownerOnly) {
+  if (!ownerOnly && await admin(c)) return;
   const u = await user(c);
-  if (u && ((u.admin && !ownerOnly) || (post.discord_id && post.discord_id === u.discord_id))) return;
+  if (u && post.discord_id && post.discord_id === u.discord_id) return;
   const [id, exp, sig] = (c.req.headers.get("x-manage") || "").split(".");
   if (!post.discord_id && id === post.id && +exp > c.now && sameText(sig, await manageSig(c, id, exp))) return;
   fail(403, "이 글을 관리할 권한이 없습니다. 비밀번호를 다시 입력해 주세요.");
@@ -80,12 +86,17 @@ const routes = [];
 const on = (method, path, fn) => routes.push([method, new RegExp("^/api" + path.replace(/:(\w+)/g, "(?<$1>[^/]+)") + "$"), fn]);
 
 on("GET", "/me", async c => {
-  const u = await user(c);
-  return {discord: discord.ready(c.env), joins: !!c.env.DISCORD_GUILD_ID, user: u && {name: u.name, admin: u.admin, dm: !!u.dm_ok}};
+  const u = await user(c), a = await admin(c);
+  return {discord: discord.ready(c.env), joins: !!c.env.DISCORD_GUILD_ID, user: u && {name: u.name, dm: !!u.dm_ok}, admin: a && {name: a.name}};
 });
 on("POST", "/logout", async c => {
   const u = await user(c);
   if (u) await c.db.prepare("DELETE FROM sessions WHERE hash = ?").bind(await sha256(u.session)).run();
+  return {};
+});
+on("POST", "/admin/logout", async c => {
+  const a = await admin(c);
+  if (a) await c.db.prepare("DELETE FROM admin_sessions WHERE hash = ?").bind(await sha256(a.session)).run();
   return {};
 });
 on("POST", "/me/test-dm", async c => {
@@ -97,13 +108,13 @@ on("POST", "/me/test-dm", async c => {
 });
 
 /* 디스코드 연동. 결과는 주소 뒤 # 부분으로만 돌려줘 서버 기록에 남지 않는다. */
-const PAGES = {trade: "trade.html", tiers: "tiers.html"};
+const PAGES = {trade: "trade.html", "admin-trade": "trade.html", "admin-tiers": "tiers.html"}, isAdminLogin = back => back.startsWith("admin-");
 on("GET", "/auth/discord", async c => {
   if (!discord.ready(c.env)) fail(503, "디스코드 연동이 아직 준비되지 않았습니다.");
   const nonce = c.url.searchParams.get("nonce") || "", back = c.url.searchParams.get("back");
   if (!/^[0-9a-f]{32}$/.test(nonce) || !Object.hasOwn(PAGES, back)) fail(400, "잘못된 연동 요청입니다.");
   const s = `${nonce}.${back}.${c.now + 10 * MIN}`;
-  return Response.redirect(discord.authorizeUrl(c.env, c.url.origin, `${s}.${await hmac(c.env.SECRET, "state:" + s)}`), 302);
+  return Response.redirect(discord.authorizeUrl(c.env, c.url.origin, `${s}.${await hmac(c.env.SECRET, "state:" + s)}`, isAdminLogin(back)), 302);
 });
 on("GET", "/auth/callback", async c => {
   const [nonce, back, exp, sig] = (c.url.searchParams.get("state") || "").split(".");
@@ -112,9 +123,17 @@ on("GET", "/auth/callback", async c => {
   const go = q => new Response(null, {status: 302, headers: {location: c.env.SITE_URL + PAGES[back] + "#" + new URLSearchParams(q), "cache-control": "no-store", "referrer-policy": "no-referrer"}});
   const code = c.url.searchParams.get("code");
   if (!code) return go({login: "cancel"});
-  const who = await discord.login(c.env, c.url.origin, code);
+  const asAdmin = isAdminLogin(back), who = await discord.login(c.env, c.url.origin, code, asAdmin);
   if (!who) return go({login: "fail"});
-  const token = randomId(32), had = await c.db.prepare("SELECT dm_ok FROM users WHERE discord_id = ?").bind(who.id).first();
+  const token = randomId(32);
+  if (asAdmin) {
+    if (!admins(c.env).includes(who.id)) return go({login: "notadmin"});
+    await c.db.batch([
+      c.db.prepare("INSERT INTO users (discord_id, name) VALUES (?1, ?2) ON CONFLICT (discord_id) DO UPDATE SET name = ?2").bind(who.id, who.name),
+      c.db.prepare("INSERT INTO admin_sessions (hash, discord_id, expires) VALUES (?, ?, ?)").bind(await sha256(token), who.id, c.now + 30 * DAY)]);
+    return go({login: "admin", nonce, token});
+  }
+  const had = await c.db.prepare("SELECT dm_ok FROM users WHERE discord_id = ?").bind(who.id).first();
   const ok = had?.dm_ok ? true : await discord.dm(c.env, who.id, {content: "거래 게시판에 연동했습니다. 내 판매글에 구매 요청이 오면 여기로 보내 드립니다."});
   await c.db.batch([
     c.db.prepare("INSERT INTO users (discord_id, name, dm_ok) VALUES (?1, ?2, ?3) ON CONFLICT (discord_id) DO UPDATE SET name = ?2, dm_ok = ?3").bind(who.id, who.name, +ok),
@@ -131,7 +150,7 @@ on("GET", "/tiers", async c => {
   return {tiers: t.results, selling: Object.fromEntries(n.results.map(r => [r.option, r.n]))};
 });
 on("PUT", "/tiers", async c => {
-  if (!(await needUser(c)).admin) fail(403, "티어는 관리자만 고칠 수 있습니다.");
+  if (!await admin(c)) fail(403, "티어는 관리자만 고칠 수 있습니다.");
   const b = await body(c.req);
   if (!Object.hasOwn(OPTIONS, b.option)) fail(400, "없는 옵션입니다.");
   if (b.tier !== null && !TIERS.includes(b.tier)) fail(400, "없는 티어입니다.");
@@ -148,7 +167,7 @@ on("GET", "/items", async c => {
   const p = c.url.searchParams, where = [], args = [];
   const add = (sql, ...a) => { where.push(sql); args.push(...a); };
   const number = k => { const v = p.get(k); return v && isFinite(+v) ? +v : null; };
-  const mine = p.get("mine") === "1" ? await needUser(c) : null;
+  const me = await user(c), mine = p.get("mine") === "1" ? await needUser(c) : null;
   if (mine) add("p.discord_id = ?", mine.discord_id);
   if (p.get("id")) add("i.id = ?", p.get("id"));
   else if (!mine && p.get("sold") !== "1") add("i.sold = 0");
@@ -164,8 +183,8 @@ on("GET", "/items", async c => {
   const page = Math.min(Math.max(Math.floor(number("page") || 0), 0), 1000);
   const [rows, count] = await c.db.batch([
     c.db.prepare(`SELECT i.id, i.post_id AS post, i.option, i.value, i.price, i.memo, i.name, i.gender, i.has_image AS image, i.sold, i.created, p.nick,
-      p.discord_id IS NOT NULL AS discord, t.tier, t.valid ${mine ? ", (SELECT COUNT(*) FROM requests r WHERE r.item_id = i.id) AS requests" : ""}
-      ${from} ORDER BY i.sold, ${SORTS[Object.hasOwn(SORTS, p.get("sort")) ? p.get("sort") : "new"]} LIMIT ${PAGE} OFFSET ${page * PAGE}`).bind(...args),
+      p.discord_id IS NOT NULL AS discord, t.tier, t.valid ${me ? ", p.discord_id IS ? AS own, CASE WHEN p.discord_id IS ? THEN (SELECT COUNT(*) FROM requests r WHERE r.item_id = i.id) END AS requests" : ""}
+      ${from} ORDER BY i.sold, ${SORTS[Object.hasOwn(SORTS, p.get("sort")) ? p.get("sort") : "new"]} LIMIT ${PAGE} OFFSET ${page * PAGE}`).bind(...(me ? [me.discord_id, me.discord_id] : []), ...args),
     c.db.prepare(`SELECT COUNT(*) AS n ${from}`).bind(...args)]);
   return {items: rows.results, total: count.results[0].n, more: (page + 1) * PAGE < count.results[0].n};
 });
@@ -280,7 +299,7 @@ export default {
     }
     res = new Response(res.body, res);
     res.headers.set("access-control-allow-origin", new URL(env.SITE_URL).origin);
-    res.headers.set("access-control-allow-headers", "authorization, content-type, x-manage");
+    res.headers.set("access-control-allow-headers", "authorization, content-type, x-manage, x-admin");
     res.headers.set("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE");
     res.headers.set("access-control-max-age", "86400");
     res.headers.set("vary", "origin");
@@ -292,6 +311,7 @@ export default {
     await env.DB.batch([
       env.DB.prepare("DELETE FROM requests WHERE created < ?").bind(now - KEEP_REQUESTS),
       env.DB.prepare("DELETE FROM sessions WHERE expires < ?").bind(now),
+      env.DB.prepare("DELETE FROM admin_sessions WHERE expires < ?").bind(now),
       env.DB.prepare("DELETE FROM rates WHERE reset < ?").bind(now)]);
   }
 };

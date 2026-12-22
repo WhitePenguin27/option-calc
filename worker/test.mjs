@@ -16,12 +16,13 @@ const call = async (method, p, data, h = {}) => {
   const t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = t; }
   return {s: r.status, j, h: r.headers};
 };
-const login = async who => {
+const login = async (who, back = "trade") => {
   await fetch(`${D}/as?user=${who}`);
-  const nonce = "ab".repeat(16), a = await call("GET", `/auth/discord?nonce=${nonce}&back=trade`);
+  const nonce = "ab".repeat(16), a = await call("GET", `/auth/discord?nonce=${nonce}&back=${back}`);
   const b = await fetch(a.h.get("location"), {redirect: "manual"}), cb = new URL(b.headers.get("location"));
   const f = await call("GET", "/auth/callback" + cb.search), q = new URLSearchParams(f.h.get("location").split("#")[1]);
-  assert.equal(q.get("nonce"), nonce); return {authorization: "Bearer " + q.get("token")};
+  if (q.get("login") === "notadmin") return null;
+  assert.equal(q.get("nonce"), nonce); return back === "trade" ? {authorization: "Bearer " + q.get("token")} : {"x-admin": q.get("token")};
 };
 let n = 0; const ok = (name, c) => { assert.ok(c, name); n++; console.log("  ok", name); };
 try {
@@ -59,7 +60,10 @@ try {
   ok("요청은 판매자만 봄", (await call("GET", `/items/${a}/requests`)).s === 403 && (await call("GET", `/items/${a}/requests`, null, M)).j.requests[0].phone === "123-4567");
   ok("이상한 전화번호 거절", (await call("POST", `/items/${a}/requests`, {...buy, phone: "abc"})).s === 400);
   // 디스코드
-  const seller = await login("seller"), admin = await login("admin"), blocked = await login("blocked");
+  const admin = await login("admin", "admin-tiers"), joins = (await fetch(D + "/dms").then(r => r.json()));
+  ok("관리자 로그인은 서버 참가나 DM 없음", joins.joined.length === 0 && joins.dms.length === 0);
+  ok("관리자 아닌 계정은 관리자 로그인 거절", await login("seller", "admin-trade") === null);
+  const seller = await login("seller"), adminAsSeller = await login("admin"), blocked = await login("blocked");
   ok("연동 시 서버 참가 + 확인 DM", await fetch(D + "/dms").then(r => r.json()).then(d => d.joined.includes("1000002") && d.dms.some(m => m.to === "1000002")));
   ok("DM 가능 여부 표시", (await call("GET", "/me", null, seller)).j.user.dm === true && (await call("GET", "/me", null, blocked)).j.user.dm === false);
   const dp = await call("POST", "/posts", {nick: "판매자", items: [item]}, seller), di = dp.j.items[0];
@@ -74,7 +78,7 @@ try {
   ok("판매완료 처리와 숨김", (await call("PATCH", "/items/" + di, {sold: true}, seller)).j.sold === 1 && await find({nickless: 1}) === 3 && (await call("POST", `/items/${di}/requests`, buy)).s === 409);
   // 티어
   const t = {option: "시공 시간 감소", tier: "S", valid: 1, comment: "좋음"};
-  ok("관리자 아니면 티어 수정 거절", (await call("PUT", "/tiers", t)).s === 401 && (await call("PUT", "/tiers", t, seller)).s === 403);
+  ok("관리자 아니면 티어 수정 거절", (await call("PUT", "/tiers", t)).s === 403 && (await call("PUT", "/tiers", t, seller)).s === 403);
   ok("관리자 티어 수정", (await call("PUT", "/tiers", t, admin)).s === 200 && (await call("GET", "/tiers")).j.tiers[0].comment === "좋음");
   ok("티어·유효옵으로 검색", await find({tier: "S", valid: 1}) === 2 && await find({tier: "A"}) === 0);
   await call("PUT", "/tiers", {option: "가꾸기 뜰 확률", tier: "?", valid: 2, comment: ""}, admin);
@@ -82,9 +86,17 @@ try {
   // 위조, 정리, 삭제
   ok("위조한 연동 state 거절", (await call("GET", "/auth/callback?code=admin&state=" + "ab".repeat(16) + ".trade.9999999999999.00")).s === 400);
   ok("관리자도 남의 구매 요청은 못 봄", (await call("GET", `/items/${bp.j.items[0]}/requests`, null, admin)).s === 403);
+  ok("같은 계정도 판매자 연동만으로는 관리자 권한 없음", (await call("PUT", "/tiers", t, adminAsSeller)).s === 403 && (await call("PATCH", "/items/" + bp.j.items[0], {price: 1}, adminAsSeller)).s === 403 && (await call("DELETE", "/items/" + neg, null, adminAsSeller)).s === 403);
+  ok("로그인 표를 서로 바꿔 쓸 수 없음", (await call("PUT", "/tiers", t, {"x-admin": adminAsSeller.authorization.slice(7)})).s === 403 && (await call("GET", "/items?mine=1", null, {authorization: "Bearer " + admin["x-admin"]})).s === 401);
+  ok("상태에 판매자와 관리자를 따로 표시", await call("GET", "/me", null, {...seller, ...admin}).then(r => r.j.user.name === "판매자" && r.j.admin.name === "관리자") && (await call("GET", "/me", null, adminAsSeller)).j.admin === null);
+  ok("관리자는 비밀번호 글과 디스코드 글 수정 가능", (await call("PATCH", "/items/" + neg, {price: 7}, admin)).j.price === 7 && (await call("PATCH", "/items/" + bp.j.items[0], {memo: "정리"}, admin)).j.memo === "정리");
+  l = await call("GET", "/items?q=" + encodeURIComponent("건설"), null, blocked);
+  ok("내 글만 own, 요청 수도 내 글만", l.j.items.filter(i => i.own).map(i => i.id).join() === bp.j.items[0] && l.j.items.every(i => i.own ? i.requests === 1 : i.requests === null));
   ok("관리자는 남의 글 삭제 가능", (await call("DELETE", "/items/" + bp.j.items[0], null, admin)).s === 200);
   ok("삭제하면 이미지도 사라짐", (await call("DELETE", "/items/" + a, null, M)).s === 200 && (await call("GET", `/items/${a}/image`)).s === 404);
   ok("정기 정리 실행", (await fetch(`http://127.0.0.1:${PORT}/cdn-cgi/handler/scheduled`)).status === 200);
+  await call("POST", "/admin/logout", null, admin);
+  ok("관리자 로그아웃", (await call("PUT", "/tiers", t, admin)).s === 403);
   await call("POST", "/logout", null, seller);
   ok("연동 해제", (await call("GET", "/me", null, seller)).j.user === null);
   console.log(`\n${n}개 모두 통과`);

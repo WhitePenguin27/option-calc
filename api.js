@@ -26,8 +26,9 @@ const tierMark = t => { const e = mk("span", "tier t-" + t, t); e.title = t + "�
 
 async function api(method, path, data, manage) {
   if (!API) throw new Error(NO_SERVER);
-  const headers = {}, token = store.get(localStorage, "trade-session"), raw = data instanceof Blob;
+  const headers = {}, token = store.get(localStorage, "trade-session"), adm = store.get(localStorage, "trade-admin"), raw = data instanceof Blob;
   if (token) headers.authorization = "Bearer " + token;
+  if (adm) headers["x-admin"] = adm;                 // 관리자 로그인은 판매자 연동과 따로 보관한다
   if (manage) headers["x-manage"] = manage;
   if (data) headers["content-type"] = raw ? data.type : "application/json";
   let r, j;
@@ -43,12 +44,23 @@ const loginResult = (() => {
   if (!kind) return null;
   history.replaceState(null, "", location.pathname + location.search);
   const nonce = store.get(sessionStorage, "trade-nonce"); store.set(sessionStorage, "trade-nonce", null);
-  if (kind === "ok" && nonce && nonce === q.get("nonce") && /^[0-9a-f]{64}$/.test(q.get("token"))) { store.set(localStorage, "trade-session", q.get("token")); return {ok: true, text: "디스코드를 연동했습니다."}; }
+  if ((kind === "ok" || kind === "admin") && nonce && nonce === q.get("nonce") && /^[0-9a-f]{64}$/.test(q.get("token"))) {
+    store.set(localStorage, kind === "admin" ? "trade-admin" : "trade-session", q.get("token"));
+    return {ok: true, text: kind === "admin" ? "관리자로 로그인했습니다." : "디스코드를 연동했습니다."};
+  }
+  if (kind === "notadmin") return {ok: false, text: "이 디스코드 계정은 관리자가 아닙니다."};
   return {ok: false, text: kind === "cancel" ? "디스코드 연동을 취소했습니다." : "디스코드를 연동하지 못했습니다. 다시 시도해 주세요."};
 })();
 function startLogin(back) {
   const nonce = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join("");
   store.set(sessionStorage, "trade-nonce", nonce);
   location.href = `${API}/auth/discord?nonce=${nonce}&back=${back}`;
+}
+async function adminLogout() { try { await api("POST", "/admin/logout"); } catch (e) {} store.set(localStorage, "trade-admin", null); location.reload(); }
+// 두 페이지 아래쪽의 관리자 로그인·로그아웃. page 는 돌아올 페이지(trade 또는 tiers)
+function adminLink(box, conf, page) {
+  if (!conf.admin) store.set(localStorage, "trade-admin", null);
+  if (conf.admin) box.appendChild(btn("text", "관리자 로그아웃", adminLogout));
+  else if (conf.discord) box.appendChild(btn("text", "관리자 로그인", () => startLogin("admin-" + page)));
 }
 async function logout() { try { await api("POST", "/logout"); } catch (e) {} store.set(localStorage, "trade-session", null); location.reload(); }

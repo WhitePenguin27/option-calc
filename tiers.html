@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-700.css">
-<link rel="stylesheet" href="style.css?v=0e36f634">
+<link rel="stylesheet" href="style.css?v=c7b47324">
 </head>
 <body>
 <aside class="promo" aria-label="홍보">
@@ -43,13 +43,13 @@
   <footer class="foot">비공식 팬 자료입니다. 티어와 유효옵은 관리자의 의견이며 게임 업데이트로 달라질 수 있습니다. <span id="adminLink"></span></footer>
 </main>
 
-<script src="options.js?v=2003ce8a"></script>
-<script src="api.js?v=3053d231"></script>
+<script src="options.js?v=238179a8"></script>
+<script src="api.js?v=52300ae9"></script>
 <script>
 (async function () {
   const $ = id => document.getElementById(id);
   const say = (t, err) => { $("status").textContent = t || ""; $("status").classList.toggle("err", !!err); };
-  let rows = Object.fromEntries(NAMES.map(n => [n, {option: n, tier: null, valid: null, comment: ""}])), selling = {}, me = null, editing = false, valid = "";
+  let rows = Object.fromEntries(NAMES.map(n => [n, {option: n, tier: null, valid: null, comment: ""}])), selling = {}, editing = false, valid = "";
   JOBS.forEach(j => $("job").add(new Option(j, j)));
 
   const shown = () => {
@@ -117,11 +117,8 @@
   if (loginResult) say(loginResult.text, !loginResult.ok);
   try {
     const [t, m] = await Promise.all([api("GET", "/tiers"), api("GET", "/me").catch(() => null)]);
-    t.tiers.forEach(r => { if (rows[r.option]) rows[r.option] = r; }); selling = t.selling; me = m && m.user;
-    if (me && me.admin) $("edit").hidden = false;
-    else if (me && loginResult) say(`${me.name} 계정은 관리자가 아니라 티어를 수정할 수 없습니다.`, true);
-    if (me) $("adminLink").appendChild(btn("text", "연동 해제", logout));
-    else if (m && m.discord) $("adminLink").appendChild(btn("text", "관리자 로그인", () => startLogin("tiers")));
+    t.tiers.forEach(r => { if (rows[r.option]) rows[r.option] = r; }); selling = t.selling;
+    if (m) { $("edit").hidden = !m.admin; adminLink($("adminLink"), m, "tiers"); }
   } catch (e) { say(API ? "티어를 불러오지 못했습니다. " + e.message : NO_SERVER, true); }
   render();
 })();

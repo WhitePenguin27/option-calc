@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-700.css">
-<link rel="stylesheet" href="style.css?v=0e36f634">
+<link rel="stylesheet" href="style.css?v=c7b47324">
 </head>
 <body>
 <aside class="promo" aria-label="홍보">
@@ -32,6 +32,7 @@
     <p>옵션 옷을 찾아 구매를 요청하거나, 캡처를 올려 판매글을 등록하세요.</p></div>
     <button class="btn primary" id="write" type="button">판매글 올리기</button>
   </header>
+  <div class="link-bar admin-bar" id="adminBar" hidden></div>
   <div class="link-bar" id="account" hidden></div>
   <p class="status" id="status" role="status" aria-live="polite"></p>
   <section class="compose" id="compose" aria-label="판매글 올리기" hidden></section>
@@ -55,12 +56,12 @@
   </form>
   <div id="lots"></div>
   <button class="btn more" id="more" type="button" hidden>더 보기</button>
-  <footer class="foot">비공식 팬 게시판입니다. 거래는 게임 안에서 직접 하며, 이 사이트는 거래 결과를 보증하지 않습니다.</footer>
+  <footer class="foot">비공식 팬 게시판입니다. 거래는 게임 안에서 직접 하며, 이 사이트는 거래 결과를 보증하지 않습니다. <span id="adminLink"></span></footer>
 </main>
 
-<script src="options.js?v=2003ce8a"></script>
-<script src="recognize.js?v=99670ec1"></script>
-<script src="api.js?v=3053d231"></script>
+<script src="options.js?v=238179a8"></script>
+<script src="recognize.js?v=c3d43cc5"></script>
+<script src="api.js?v=52300ae9"></script>
 <script>
 (async function () {
   const $ = id => document.getElementById(id), form = $("search");
@@ -181,7 +182,7 @@
   document.addEventListener("paste", e => { const fs = [...(e.clipboardData ? e.clipboardData.files : [])]; if (fs.length) { e.preventDefault(); addFiles(fs); } });
 
   /* ───────── 판매 목록 ───────── */
-  const mine = it => me && form.mine.checked;
+  const mine = it => !!it.own;
   function lot(it) {
     const o = OPTIONS[it.option], el = mk("article", "tip lot " + (isHigh(it.option, it.value) ? "hi" : "lo") + (it.sold ? " sold" : "")), box = mk("div", "tip-in" + (it.image ? " has-thumb" : "")), body = mk("div", "tip-body");
     if (it.image) { const a = mk("a"), im = mk("img", "thumb"); a.href = im.src = `${API}/items/${it.id}/image`; a.target = "_blank"; a.rel = "noopener"; im.alt = `${it.option} 캡처`; im.loading = "lazy"; a.appendChild(im); box.appendChild(a); }
@@ -196,7 +197,8 @@
     const price = numUnit(mk("div", "lot-price"), it.sold ? "판매완료" : priceText(it.price));
     const toggle = (kind, fn) => () => { const same = !panel.hidden && panel.dataset.kind === kind; panel.hidden = same; panel.innerHTML = ""; if (!same) { panel.dataset.kind = kind; fn(); const f = panel.querySelector("input,textarea,select"); if (f) f.focus(); } };
     if (!it.sold) act.append(btn("buy", "구매 요청", toggle("buy", () => buyPanel(it, panel))));
-    if (!it.discord || (me && (me.admin || mine(it)))) act.append(btn("text", it.requests ? `관리 (요청 ${it.requests})` : "관리", toggle("manage", () => managePanel(it, panel, el))));
+    if (!it.discord || mine(it)) act.append(btn("text", it.requests ? `관리 (요청 ${it.requests})` : "관리", toggle("manage", () => managePanel(it, panel, el))));
+    if (conf.admin && !mine(it)) act.append(btn("text admin", "관리자 수정·삭제", toggle("admin", () => managePanel(it, panel, el, true))));
     foot.append(who, price, act); body.append(head, q, meta); if (it.memo) body.appendChild(mk("p", "lot-memo", it.memo));
     body.append(foot, panel); box.appendChild(body); el.appendChild(box); return el;
   }
@@ -212,23 +214,24 @@
     }); });
     panel.appendChild(f);
   }
-  function managePanel(it, panel, el) {
+  function managePanel(it, panel, el, asAdmin) {      // asAdmin: 관리자가 남의 글을 고치거나 지움. 받은 구매 요청은 보지 않는다
     panel.innerHTML = "";
-    const owner = mine(it) || keys[it.post];
-    if (!owner && !(me && me.admin)) {
+    const owner = !asAdmin && (mine(it) || keys[it.post]);
+    if (!owner && !asAdmin) {
       const f = mk("form", "pw-form"), note = mk("p", "note"), p = input({type: "password", maxLength: 64, required: true, autocomplete: "off"}), b = mk("button", "btn", "확인"); note.setAttribute("role", "status");
       f.append(field("글을 올릴 때 정한 비밀번호", p), b, note);
       f.addEventListener("submit", e => { e.preventDefault(); run(b, note, async () => { setKey(it.post, (await api("POST", `/posts/${it.post}/unlock`, {password: p.value})).manage); managePanel(it, panel, el); }); });
       panel.appendChild(f); p.focus(); return;
     }
     const d = {...it}, note = mk("p", "note"), row = mk("div", "manage-act"), reqs = mk("div", "reqs"); note.setAttribute("role", "status");
-    const act = fn => async function () { await run(this, note, async () => { try { await fn(); } catch (e) { if (e.status === 403 && keys[it.post]) { setKey(it.post, null); managePanel(it, panel, el); throw new Error("관리 시간이 지났습니다. 비밀번호를 다시 입력해 주세요."); } throw e; } }); };
+    const act = fn => async function () { await run(this, note, async () => { try { await fn(); } catch (e) { if (e.status === 403 && owner && keys[it.post]) { setKey(it.post, null); managePanel(it, panel, el); throw new Error("관리 시간이 지났습니다. 비밀번호를 다시 입력해 주세요."); } throw e; } }); };
     const patch = async (c, msg) => { const was = it.option; Object.assign(it, await api("PATCH", `/items/${it.id}`, c, keys[it.post])); if (c.option && c.option !== was) it.tier = it.valid = null; const n = lot(it); el.replaceWith(n); say(msg); };
     const save = btn("", "수정 저장", act(() => { if (!d.option) throw new Error("옵션을 골라 주세요."); return patch({option: d.option, value: d.value, price: d.price, name: d.name, gender: d.gender, memo: d.memo}, `수정했습니다: ${d.option}`); }));
     const sold = btn("", it.sold ? "다시 판매" : "판매완료로 바꾸기", act(() => patch({sold: !it.sold}, it.sold ? "다시 판매 중으로 바꿨습니다." : "판매완료로 바꿨습니다.")));
     const del = btn("text", "삭제", function () { if (confirm(`"${it.option}" 판매글과 받은 구매 요청을 지울까요? 되돌릴 수 없습니다.`)) act(async () => { await api("DELETE", `/items/${it.id}`, null, keys[it.post]); el.remove(); say("판매글을 지웠습니다."); }).call(this); });
     row.append(save, sold, del);
     if (owner) panel.append(mk("h4", "", "받은 구매 요청"), reqs);
+    if (asAdmin) panel.append(mk("p", "dim", `${it.nick} 님이 올린 글을 관리자로 수정합니다.`));
     panel.append(mk("h4", "", "판매글 수정"), itemForm(d), row, note);
     if (owner) api("GET", `/items/${it.id}/requests`, null, keys[it.post]).then(r => {
       if (!r.requests.length) return reqs.appendChild(mk("p", "dim", "아직 받은 구매 요청이 없습니다."));
@@ -264,7 +267,8 @@
   for (const [k, v] of new URLSearchParams(location.search)) { const f = k !== "mine" && form.elements[k]; if (!f) continue; if (f.type === "checkbox") f.checked = v === "1"; else f.value = v; }
   if (!API) { $("write").disabled = true; return say(NO_SERVER, true); }
   if (loginResult) say(loginResult.text, !loginResult.ok);
-  try { conf = await api("GET", "/me"); me = conf.user; if (!me) store.set(localStorage, "trade-session", null); $("mineBox").hidden = !me; account(); } catch (e) { say(e.message, true); }
+  try { conf = await api("GET", "/me"); me = conf.user; if (!me) store.set(localStorage, "trade-session", null); $("mineBox").hidden = !me; account(); adminLink($("adminLink"), conf, "trade");
+    if (conf.admin) { $("adminBar").hidden = false; const t = mk("p"); t.append(mk("strong", "", "관리자로 로그인 중"), ` (${conf.admin.name}). 다른 사람의 판매글도 고치거나 지울 수 있습니다.`); $("adminBar").append(t); } } catch (e) { say(e.message, true); }
   if (!$("compose").hidden) buildCompose();
   load();
 })();

@@ -6,11 +6,12 @@ const UA = {"user-agent": "DiscordBot (https://discord.com, 1.0)"};
 export const ready = env => !!(env.DISCORD_CLIENT_ID && env.DISCORD_CLIENT_SECRET && env.DISCORD_BOT_TOKEN);
 const redirect = origin => origin + "/api/auth/callback";
 
-export function authorizeUrl(env, origin, state) {
+// identifyOnly: 관리자 로그인은 누구인지만 확인하고 서버 참가나 앱 추가를 하지 않는다
+export function authorizeUrl(env, origin, state, identifyOnly) {
   const join = !!env.DISCORD_GUILD_ID;
   const q = new URLSearchParams({client_id: env.DISCORD_CLIENT_ID, response_type: "code", redirect_uri: redirect(origin), state,
-    scope: join ? "identify guilds.join" : "identify applications.commands"});
-  if (!join) q.set("integration_type", "1");
+    scope: identifyOnly ? "identify" : join ? "identify guilds.join" : "identify applications.commands"});
+  if (!join && !identifyOnly) q.set("integration_type", "1");
   return `${base(env)}/oauth2/authorize?${q}`;
 }
 async function api(env, method, path, auth, data) {
@@ -24,13 +25,13 @@ async function api(env, method, path, auth, data) {
   if (!r.ok) throw new Error(`discord ${method} ${path.replace(/\d{5,}/g, "…")} ${r.status} ${(await r.text()).slice(0, 200)}`);
   return r.status === 204 ? null : r.json();
 }
-export async function login(env, origin, code) {
+export async function login(env, origin, code, identifyOnly) {
   try {
     const r = await fetch(`${base(env)}/api/v10/oauth2/token`, {method: "POST", headers: UA, signal: AbortSignal.timeout(8000), body: new URLSearchParams({
       client_id: env.DISCORD_CLIENT_ID, client_secret: env.DISCORD_CLIENT_SECRET, grant_type: "authorization_code", code, redirect_uri: redirect(origin)})});
     if (!r.ok) throw new Error("discord token " + r.status);
     const {access_token} = await r.json(), me = await api(env, "GET", "/users/@me", "Bearer " + access_token);
-    if (env.DISCORD_GUILD_ID) await api(env, "PUT", `/guilds/${env.DISCORD_GUILD_ID}/members/${me.id}`, "Bot " + env.DISCORD_BOT_TOKEN, {access_token})
+    if (env.DISCORD_GUILD_ID && !identifyOnly) await api(env, "PUT", `/guilds/${env.DISCORD_GUILD_ID}/members/${me.id}`, "Bot " + env.DISCORD_BOT_TOKEN, {access_token})
       .catch(e => console.error("서버 참가 실패", e.message));
     return {id: me.id, name: me.global_name || me.username};
   } catch (e) { console.error(e.message); return null; }
