@@ -6,7 +6,7 @@
 import hashlib, pathlib, re
 
 root = pathlib.Path(__file__).resolve().parent.parent
-for page in ("index.html", "records.html", "simulation.html", "tiers.html", "trade.html"):
+for page in ("index.html", "calc.html", "records.html", "simulation.html", "tiers.html", "trade.html"):
     p = root / page
     s = p.read_text(encoding="utf-8")
     for asset in ("theme.js", "style.css", "options.js", "recognize.js", "autocapture.js", "api.js"):

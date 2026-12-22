@@ -1,4 +1,4 @@
-/* 아이템 정보 창 캡처에서 옵션과 수치 읽기. 계산기(index.html)와 거래 게시판(trade.html)이 함께 씀. options.js 다음에 불러온다. */
+/* 아이템 정보 창 캡처에서 옵션과 수치 읽기. 계산기(calc.html)와 거래 게시판(trade.html)이 함께 씀. options.js 다음에 불러온다. */
 /* ───────── 글자 인식 결과 해석 ───────── */
 const PCT = /([+\-–−]?)\s*(\d+(?:[.,]\d+)?)\s*%/g;
 const norm = s => s.replace(/[^0-9A-Za-z가-힣]/g, "");
