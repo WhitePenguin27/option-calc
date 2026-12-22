@@ -65,6 +65,8 @@ input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appear
 .wrap{max-width:var(--w);margin:0 auto;padding:36px 20px 72px}
 .page-head h1{font-size:30px;line-height:1.2;font-weight:800;letter-spacing:-.025em}
 .page-head p{margin-top:8px;color:var(--dim);max-width:42em}
+.note-box{margin-top:18px;padding:13px 16px;border:1px solid var(--edge);border-radius:4px;background:var(--panel);color:var(--soft);font-size:14.5px}
+.note-box strong{color:var(--text)}
 .sec{margin-top:52px}
 .sec-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
 .sec-head h2{font-size:20px;font-weight:700;letter-spacing:-.015em}
