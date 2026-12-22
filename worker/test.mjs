@@ -127,6 +127,18 @@ try {
   ok("관리자는 남의 글 삭제 가능", (await call("DELETE", "/items/" + bp.j.items[0], null, admin)).s === 200);
   ok("삭제하면 이미지도 사라짐", (await call("DELETE", "/items/" + a, null, M)).s === 200 && (await call("GET", `/items/${a}/image`)).s === 404);
   ok("정기 정리 실행", (await fetch(`http://127.0.0.1:${PORT}/cdn-cgi/handler/scheduled`)).status === 200);
+  // 2주 지난 판매글: 일반 글만 지우고, 새 글·판매완료·관리자 글은 남긴다
+  const one = async h => { const r = await call("POST", "/posts", {nick: "기한", ...(h ? {} : {password: "1234"}), items: [item]}, h); return {id: r.j.items[0], post: r.j.post, h: h || {"x-manage": r.j.manage}}; };
+  execSync(`${wr} d1 execute option-trade --local --persist-to "${dir}" --command "DELETE FROM rates"`, {stdio: "ignore"});      // 위에서 쓴 등록 횟수 비우기
+  const oldPw = await one(), oldDc = await one(seller), fresh = await one(seller), done = await one(seller), boss = await one(adminAsSeller), edge = await one(seller);
+  await call("PUT", `/items/${oldPw.id}/image`, png, oldPw.h); await call("POST", `/items/${oldDc.id}/requests`, buy); await call("PATCH", "/items/" + done.id, {sold: true}, seller);
+  const age = (list, days) => execSync(`${wr} d1 execute option-trade --local --persist-to "${dir}" --command "UPDATE items SET created = ${Date.now() - days * 864e5} WHERE id IN (${list.map(x => `'${x.id}'`)}); UPDATE posts SET created = ${Date.now() - days * 864e5} WHERE id IN (${list.map(x => `'${x.post}'`)})"`, {stdio: "ignore"});
+  age([oldPw, oldDc, done, boss], 14.1); age([edge], 13.9);
+  const sweep = () => fetch(`http://127.0.0.1:${PORT}/cdn-cgi/handler/scheduled`), left = async x => (await call("GET", "/items?id=" + x.id)).j.total === 1; await sweep();
+  ok("2주 지난 판매글은 캡처, 구매 요청과 함께 삭제", !await left(oldPw) && !await left(oldDc) && (await call("GET", `/items/${oldPw.id}/image`)).s === 404 && (await call("GET", `/items/${oldDc.id}/requests`, null, seller)).s === 404);
+  ok("새 글, 13.9일 된 글, 판매완료 글, 관리자 글은 남음", await left(fresh) && await left(edge) && await left(done) && await left(boss));
+  await call("PATCH", "/items/" + done.id, {sold: false}, seller); await sweep();
+  ok("오래된 판매완료 글을 다시 팔면 새로 2주", await left(done));
   await call("POST", "/admin/logout", null, admin);
   ok("관리자 로그아웃", (await call("PUT", "/tiers", t, admin)).s === 403);
   await call("POST", "/logout", null, seller);

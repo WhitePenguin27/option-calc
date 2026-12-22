@@ -6,7 +6,7 @@ import {hmac, sha256, sameText, randomId, hashPassword} from "./crypto.js";
 const {OPTIONS, PARTS, isTool, maxOf, unitOf, quality} = calc;
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const TIERS = ["S", "A", "B", "C", "D", "?"],      // "?" = 확인불가, null = 미정 (유효옵은 1 유효, 0 쓰레기, 2 확인불가, null 미정)
-  PAGE = 36, MAX_ITEMS = 20, MAX_IMAGE = 200 * 1024, KEEP_REQUESTS = 30 * DAY;
+  PAGE = 36, MAX_ITEMS = 20, MAX_IMAGE = 200 * 1024, KEEP_REQUESTS = 30 * DAY, KEEP_ITEMS = 14 * DAY;      // 팔리지 않은 판매글은 2주 뒤 지운다
 
 class Fail extends Error { constructor(status, message) { super(message); this.status = status; } }
 const fail = (status, message) => { throw new Fail(status, message); };
@@ -264,6 +264,8 @@ on("PATCH", "/items/:id", async (c, {id}) => {
   const old = await managedItem(c, id), b = await body(c.req);
   const f = itemFields({option: old.option, value: old.value, price: old.price, memo: old.memo, name: old.name, gender: old.gender, part: old.part, ...b});
   const sold = b.sold == null ? old.sold : +!!b.sold;
+  // 오래된 판매완료 글을 다시 팔면 그때부터 2주를 센다 (바로 지워지지 않게)
+  if (old.sold && !sold && old.created < c.now - KEEP_ITEMS) await c.db.prepare("UPDATE items SET created = ? WHERE id = ?").bind(c.now, id).run();
   await c.db.prepare("UPDATE items SET option = ?, job = ?, value = ?, quality = ?, price = ?, memo = ?, name = ?, gender = ?, part = ?, sold = ? WHERE id = ?")
     .bind(f.option, f.job, f.value, f.quality, f.price, f.memo, f.name, f.gender, f.part, sold, id).run();
   return {option: f.option, value: f.value, price: f.price, memo: f.memo, name: f.name, gender: f.gender, part: f.part, sold};
@@ -322,6 +324,15 @@ on("GET", "/items/:id/requests", async (c, {id}) => {
   return {requests: (await c.db.prepare("SELECT nick, phone, message, delivered, created FROM requests WHERE item_id = ? ORDER BY created DESC LIMIT 100").bind(id).all()).results};
 });
 
+/* ───────── 2주 지난 판매글 지우기 ───────── */
+// 판매완료 글과 관리자 계정으로 올린 글은 남긴다. 캡처와 받은 구매 요청도 함께 지운다
+function expireItems(env, now) {
+  const keep = admins(env), old = `SELECT i.id FROM items i JOIN posts p ON p.id = i.post_id WHERE i.sold = 0 AND i.created < ? AND ifnull(p.discord_id, '') NOT IN (${keep.map(() => "?").join()})`;
+  return [`DELETE FROM requests WHERE item_id IN (${old})`, `DELETE FROM images WHERE item_id IN (${old})`, `DELETE FROM items WHERE id IN (${old})`]
+    .map(q => env.DB.prepare(q).bind(now - KEEP_ITEMS, ...keep))
+    .concat(env.DB.prepare("DELETE FROM posts WHERE created < ? AND NOT EXISTS (SELECT 1 FROM items WHERE post_id = posts.id)").bind(now - KEEP_ITEMS));
+}
+
 /* ───────── 들어오는 요청 처리 ───────── */
 async function handle(req, env) {
   const c = {req, env, url: new URL(req.url), db: env.DB, now: Date.now(), ip: req.headers.get("cf-connecting-ip") || "local"};
@@ -352,6 +363,7 @@ export default {
   async scheduled(_, env) {
     const now = Date.now();
     await env.DB.batch([
+      ...expireItems(env, now),
       env.DB.prepare("DELETE FROM requests WHERE created < ?").bind(now - KEEP_REQUESTS),
       env.DB.prepare("DELETE FROM sessions WHERE expires < ?").bind(now),
       env.DB.prepare("DELETE FROM admin_sessions WHERE expires < ?").bind(now),

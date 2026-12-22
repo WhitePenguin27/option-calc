@@ -11,9 +11,9 @@ binding = "DB"
 database_name = "option-trade"
 database_id = "63b4a6fb-09b5-4583-8025-abf9fa312c45"
 
-# 하루 한 번: 30일 지난 구매 요청과 만료된 로그인 지우기
+# 한 시간마다: 2주 지난 판매글, 30일 지난 구매 요청, 만료된 로그인 지우기
 [triggers]
-crons = ["0 19 * * *"]
+crons = ["0 * * * *"]
 
 # 비밀 값은 여기 적지 말고 `npx wrangler secret put 이름` 으로 넣습니다 (README 참고):
 #   SECRET, DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET, DISCORD_BOT_TOKEN, ADMIN_DISCORD_IDS
