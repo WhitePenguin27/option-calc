@@ -196,7 +196,7 @@ on("GET", "/items", async c => {
     if (byPw) add("p.seller = ?", code); else add("p.discord_id = ?", seller ? seller.discord_id : "");
   }
   if (p.get("id")) add("i.id = ?", p.get("id"));
-  else if (!mine && p.get("sold") !== "1") add("i.sold = 0");
+  else if (p.get("hidesold") === "1" || !mine && p.get("sold") !== "1") add("i.sold = 0");
   for (const w of (p.get("q") || "").slice(0, 60).split(/\s+/).filter(Boolean).slice(0, 5))
     add("instr(lower(replace(i.option || '|' || i.job || '|' || p.nick || '|' || i.name || '|' || i.memo || '|' || ifnull(i.part, ''), ' ', '')), lower(?)) > 0", w);
   if (p.get("job")) add("i.job = ?", p.get("job"));

@@ -466,6 +466,7 @@ textarea.ctl{display:block;height:auto;padding:10px 12px;line-height:1.5;resize:
 .lot-price{font-size:27px;line-height:1;white-space:nowrap}
 .lot-act{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;width:100%}
 .lot-act .buy{flex:1}
+.sold-mark{flex:1;display:flex;align-items:center;justify-content:center;min-height:38px;border-radius:4px;background:var(--line);color:var(--soft);font-weight:600;font-size:14px}
 .btn.buy{height:38px;padding:0 16px;border-color:var(--mint);background:transparent;color:var(--mint)}
 .btn.buy:hover{background:var(--tint);border-color:var(--mint)}
 .lot.sold .tip-head,.lot.sold .lot-q,.lot.sold .thumb{opacity:.45}

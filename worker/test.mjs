@@ -147,6 +147,8 @@ try {
   const sweep = () => fetch(`http://127.0.0.1:${PORT}/cdn-cgi/handler/scheduled`), left = async x => (await call("GET", "/items?id=" + x.id)).j.total === 1; await sweep();
   ok("2주 지난 판매글은 캡처, 구매 요청과 함께 삭제", !await left(oldPw) && !await left(oldDc) && (await call("GET", `/items/${oldPw.id}/image`)).s === 404 && (await call("GET", `/items/${oldDc.id}/requests`, null, seller)).s === 404);
   ok("새 글, 13.9일 된 글, 판매완료 글, 관리자 글은 남음", await left(fresh) && await left(edge) && await left(done) && await left(boss));
+  const has = async q => (await by(q, seller)).items.some(i => i.id === done.id);
+  ok("판매 완료 보이기와 안보기 (내 판매글 포함)", await has({q: "기한", sold: 1}) && !await has({q: "기한", hidesold: 1}) && await has({q: "기한", mine: 1}) && !await has({q: "기한", mine: 1, hidesold: 1}));
   await call("PATCH", "/items/" + done.id, {sold: false}, seller); await sweep();
   ok("오래된 판매완료 글을 다시 팔면 새로 2주", await left(done));
   await call("POST", "/admin/logout", null, admin);

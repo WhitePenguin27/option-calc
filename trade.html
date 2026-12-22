@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-700.css">
 <script src="theme.js?v=cdc083d3"></script>
-<link rel="stylesheet" href="style.css?v=a0a70310">
+<link rel="stylesheet" href="style.css?v=785fd7bd">
 </head>
 <body>
 <aside class="promo" aria-label="홍보">
@@ -54,7 +54,7 @@
     </div>
     <div class="checks">
       <label><input type="checkbox" name="valid" value="1"> 유효옵만</label>
-      <label><input type="checkbox" name="sold" value="1"> 판매완료도 보기</label>
+      <label><input type="checkbox" name="hidesold" value="1"> 판매 완료된 물품 안보기</label>
       <label id="mineBox" hidden><input type="checkbox" name="mine" value="1"> 내 판매글만</label>
       <span class="shown" id="count"></span>
     </div>
@@ -297,11 +297,11 @@
     if (cloth) { const c = mk("span", "cloth", cloth); c.title = cloth; meta.append(c); }
     const foot = mk("div", "lot-foot"), who = mk("div", "lot-who"), act = mk("div", "lot-act"), panel = mk("div", "panel"), dlg = mk("dialog", "lot-dlg"), title = mk("h3");
     who.append(mk("strong", "", it.nick), mk("span", "", ago(it.created)));
-    const price = numUnit(mk("div", "lot-price"), it.sold ? "판매완료" : priceText(it.price));
+    const price = numUnit(mk("div", "lot-price"), priceText(it.price));
     // 카드가 좁아서 구매 요청과 관리는 창으로 띄운다
     const dhead = mk("div", "dlg-head"); dhead.append(title, btn("slim", "닫기", () => dlg.close())); dlg.append(dhead, panel);
     const show = (kind, fn) => () => { title.textContent = `${kind}: ${it.option} ${signed(it.option, it.value)}${unitOf(it.option)}`; panel.innerHTML = ""; dlg.showModal(); fn(); const f = panel.querySelector("input,textarea,select"); if (f) f.focus(); };
-    if (!it.sold) act.append(btn("buy", "구매 요청", show("구매 요청", () => buyPanel(it, panel))));
+    if (it.sold) act.append(mk("span", "sold-mark", "판매 완료")); else act.append(btn("buy", "구매 요청", show("구매 요청", () => buyPanel(it, panel))));
     if (!it.discord || mine(it)) act.append(btn("text", it.requests ? `관리 (요청 ${it.requests})` : "관리", show("판매글 관리", () => managePanel(it, panel, el))));
     if (conf.admin && !mine(it)) act.append(btn("text admin", "관리자 수정·삭제", show("관리자 수정", () => managePanel(it, panel, el, true))));
     foot.append(price, who, act); body.append(head, q, meta); if (it.memo) body.appendChild(mk("p", "lot-memo", it.memo));
@@ -358,10 +358,10 @@
     const l = mk("label", isTool(v) ? "tool" : ""), r = input({type: "radio", name: "part", value: v, checked: !v, defaultChecked: !v}); r.className = "";
     l.append(r, mk("span", "", t)); $("parts").appendChild(l); });
   JOBS.forEach(j => $("job").add(new Option(j, j))); TIERS.forEach(t => $("tier").add(new Option(t + "티어", t))); $("tier").add(new Option("확인불가", UNKNOWN));
-  const query = () => { const q = new URLSearchParams(); if (single) q.set("id", single); else { if (seller) q.set("seller", seller); for (const [k, v] of new FormData(form)) if (String(v).trim()) q.set(k, String(v).trim()); } return q; };
+  const query = () => { const q = new URLSearchParams(); if (single) q.set("id", single); else { if (seller) q.set("seller", seller); for (const [k, v] of new FormData(form)) if (String(v).trim()) q.set(k, String(v).trim()); if (!form.hidesold.checked) q.set("sold", "1"); } return q; };
   async function load(more) {
     const my = ++seq, q = query(); page = more ? page + 1 : 0;
-    const u = new URLSearchParams(q); if (single) { u.delete("id"); u.set("item", single); } u.delete("mine");
+    const u = new URLSearchParams(q); if (single) { u.delete("id"); u.set("item", single); } ["mine", "sold"].forEach(k => u.delete(k));
     history.replaceState(null, "", location.pathname + (u.size ? "?" + u : ""));
     q.set("page", page);
     try {
@@ -370,7 +370,7 @@
       r.items.filter(i => OPTIONS[i.option]).forEach(i => $("lots").appendChild(lot(i)));
       $("count").textContent = r.total + "개"; $("more").hidden = !r.more;
       if (single) { const p = mk("p", "single", "공유받은 판매글만 보고 있습니다. "); p.appendChild(btn("text", "모든 판매글 확인하기", () => { single = null; load(); })); $("lots").prepend(p); }
-      if (!r.total) { const e = mk("div", "empty"), any = [...q.keys()].some(k => !["page", "sort", "id", "seller"].includes(k));
+      if (!r.total) { const e = mk("div", "empty"), any = [...q.keys()].some(k => !["page", "sort", "id", "seller", "sold"].includes(k));
         e.appendChild(mk("span", "", single ? "이미 지워진 판매글입니다." : form.mine.checked ? "아직 올린 판매글이 없습니다." : seller && !any ? "지금 판매 중인 글이 없습니다." : any ? "조건에 맞는 판매글이 없습니다. 검색어를 줄이거나 조건을 풀어 보세요." : "아직 판매글이 없습니다. 첫 판매글을 올려 보세요."));
         if (any && !single) e.appendChild(btn("", "조건 지우기", () => { form.reset(); load(); })); $("lots").appendChild(e); }
     } catch (e) { if (my !== seq) return; if (more) page--; else $("lots").innerHTML = ""; if (e.status === 401) { form.mine.checked = false; } say(e.message, true); }
