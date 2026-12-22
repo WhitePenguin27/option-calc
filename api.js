@@ -57,10 +57,19 @@ function startLogin(back) {
   location.href = `${API}/auth/discord?nonce=${nonce}&back=${back}`;
 }
 async function adminLogout() { try { await api("POST", "/admin/logout"); } catch (e) {} store.set(localStorage, "trade-admin", null); location.reload(); }
+// 관리자 로그인 버튼은 관리자만 아는 주소(tiers.html#열쇠)로 들어왔을 때만 보인다. 여기에는 열쇠의 SHA-256 만 둔다.
+// 버튼을 숨길 뿐이고, 실제 권한은 서버가 디스코드 계정으로 확인한다.
+const ADMIN_KEY_HASH = "e199291bacb15b1b4fb9388a5a0c99131b2a01bc7251d5e4cbb35c8f7fad17e3", pageKey = location.hash.slice(1);
+addEventListener("hashchange", () => { if (location.hash) location.reload(); });      // 열린 페이지에서 주소만 바꿔 넣은 경우
+async function knowsAdminAddress() {
+  if (!pageKey || !window.crypto || !crypto.subtle) return false;
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(pageKey));
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("") === ADMIN_KEY_HASH;
+}
 // 두 페이지 아래쪽의 관리자 로그인·로그아웃. page 는 돌아올 페이지(trade 또는 tiers)
-function adminLink(box, conf, page) {
+async function adminLink(box, conf, page) {
   if (!conf.admin) store.set(localStorage, "trade-admin", null);
   if (conf.admin) box.appendChild(btn("text", "관리자 로그아웃", adminLogout));
-  else if (conf.discord) box.appendChild(btn("text", "관리자 로그인", () => startLogin("admin-" + page)));
+  else if (conf.discord && await knowsAdminAddress()) box.appendChild(btn("text", "관리자 로그인", () => startLogin("admin-" + page)));
 }
 async function logout() { try { await api("POST", "/logout"); } catch (e) {} store.set(localStorage, "trade-session", null); location.reload(); }
