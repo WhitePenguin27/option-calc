@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-700.css">
 <script src="theme.js?v=cdc083d3"></script>
-<link rel="stylesheet" href="style.css?v=644a6bd7">
+<link rel="stylesheet" href="style.css?v=d9342103">
 </head>
 <body>
 <aside class="promo" aria-label="홍보">
@@ -35,6 +35,7 @@
     <p>옵션 옷을 찾아 구매를 요청하거나, 캡처를 올려 판매글을 등록하세요.</p></div>
     <button class="btn primary" id="write" type="button">판매글 올리기</button>
   </header>
+  <div class="link-bar seller-bar" id="sellerBar" hidden></div>
   <div class="link-bar admin-bar" id="adminBar" hidden></div>
   <div class="link-bar" id="account" hidden></div>
   <p class="status" id="status" role="status" aria-live="polite"></p>
@@ -73,7 +74,7 @@
   const say = (t, err) => { $("status").textContent = t || ""; $("status").classList.toggle("err", !!err); };
   const priceText = p => p ? money(p) : "가격 협의", G = {m: "남", f: "여"};
   const signed = (name, v) => (OPTIONS[name].neg ? "−" : "") + num(Math.abs(v));
-  let me = null, conf = {}, page = 0, seq = 0, single = new URLSearchParams(location.search).get("item");
+  let me = null, conf = {}, page = 0, seq = 0, single = new URLSearchParams(location.search).get("item"), seller = new URLSearchParams(location.search).get("seller");
   // 비밀번호를 맞힌 글의 관리 표 (이 탭을 닫으면 사라짐)
   let keys = {}; try { keys = JSON.parse(store.get(sessionStorage, "trade-keys") || "{}"); } catch (e) {}
   const setKey = (post, k) => { if (k) keys[post] = k; else delete keys[post]; store.set(sessionStorage, "trade-keys", JSON.stringify(keys)); };
@@ -95,10 +96,42 @@
       const test = btn("slim", "DM 시험 보내기", async () => { test.disabled = true;
         try { const r = await api("POST", "/me/test-dm"); me.dm = r.ok; say(r.ok ? "시험 DM을 보냈습니다. 디스코드를 확인해 주세요." : "DM을 보내지 못했습니다. 디스코드의 DM 허용 설정을 확인해 주세요.", !r.ok); } catch (e) { say(e.message, true); }
         account(); });
-      box.append(t, test, btn("text", "연동 해제", logout));
+      box.append(t, btn("slim", "내 판매글 복사하기", copyMine), test, btn("text", "연동 해제", logout));
     } else {
       box.append(mk("p", "", "디스코드를 연동하면 비밀번호 없이 판매글을 관리하고, 구매 요청을 DM으로 받습니다. 디스코드 서버에는 들어가지 않습니다."), btn("slim", "디스코드 연동", () => startLogin("trade")));
     }
+  }
+
+  /* ───────── 내 판매글을 글로 복사 (디스코드 등에 붙여넣기) ───────── */
+  const LIMIT = 2000;                                  // 디스코드 메시지 한 개의 글자 수
+  function shareText(items) {
+    const link = new URL("trade.html?seller=" + me.code, location.href).href, phone = (items.find(i => i.phone) || {}).phone;
+    const head = [link, "", `**${items[0].nick} 판매 목록** (${items.length}개)`], tail = phone ? ["", `인게임 전화 ${phone}`] : [];
+    const lines = items.map(i => `- ${i.option} ${signed(i.option, i.value)}${unitOf(i.option)} / ${[i.name || i.part, i.name && i.part !== i.name && !i.name.includes(i.part) ? i.part : null, G[i.gender]].filter(Boolean).join(", ")} / ${priceText(i.price)}`);
+    let n = lines.length; const make = () => [...head, ...lines.slice(0, n), ...(n < lines.length ? [`- 외 ${lines.length - n}개는 위 링크에서 볼 수 있습니다.`] : []), ...tail].join("\n");
+    while (n > 1 && make().length > LIMIT) n--;
+    return make();
+  }
+  async function copyMine() {
+    const b = this, dlg = mk("dialog", "lot-dlg"), head = mk("div", "dlg-head"), note = mk("p", "note"), size = mk("p", "dim"); note.setAttribute("role", "status"); b.disabled = true;
+    try {
+      const items = [];
+      for (let p = 0; p < 30; p++) { const r = await api("GET", "/items?mine=1&page=" + p); items.push(...r.items.filter(i => !i.sold && OPTIONS[i.option])); if (!r.more || r.items.some(i => i.sold)) break; }
+      if (!items.length) return say("판매 중인 내 판매글이 없습니다. 판매글을 올린 뒤 복사해 주세요.", true);
+      const ta = input({rows: 14, value: shareText(items)}); ta.setAttribute("aria-label", "복사할 글");
+      const count = () => { const n = ta.value.length; size.textContent = `${n.toLocaleString("ko-KR")}자. ` + (n > LIMIT ? `디스코드는 한 번에 ${LIMIT.toLocaleString("ko-KR")}자까지 보낼 수 있습니다. 줄여 주세요.` : "복사하기 전에 여기서 고칠 수 있습니다."); size.className = n > LIMIT ? "warn-text" : "dim"; };
+      const copy = btn("primary", "복사하기", async () => {
+        try { await navigator.clipboard.writeText(ta.value); } catch (e) { ta.focus(); ta.select(); if (!document.execCommand("copy")) { note.className = "note err"; note.textContent = "복사하지 못했습니다. 글을 선택한 뒤 Ctrl+C를 눌러 주세요."; return; } }
+        note.className = "note"; note.textContent = "복사했습니다. 디스코드에 붙여넣으세요."; });
+      ta.addEventListener("input", count); count();
+      head.append(mk("h3", "", "내 판매글 복사하기"), btn("slim", "닫기", () => dlg.close())); dlg.append(head, ta, size, copy, note); dlg.classList.add("share-dlg");
+      dlg.addEventListener("close", () => dlg.remove()); document.body.appendChild(dlg); dlg.showModal(); copy.focus();
+    } catch (e) { say(e.message, true); } finally { b.disabled = false; }
+  }
+  function sellerBar(s) {                              // 판매자 링크로 들어왔을 때
+    const box = $("sellerBar"); box.innerHTML = ""; box.hidden = !seller; if (!me) $("account").hidden = !!seller || !conf.discord; if (!seller) return;
+    const t = mk("p"); if (s && s.nick) t.append(mk("strong", "", s.nick), " 님의 판매글만 보고 있습니다."); else t.textContent = "이 판매자의 판매글을 찾을 수 없습니다.";
+    box.append(t, btn("slim", "모든 판매글 확인하기", () => { seller = null; form.reset(); load(); }));
   }
 
   /* ───────── 판매글 올리기 ───────── */
@@ -219,7 +252,7 @@
     let lost = 0;
     for (const [i, d] of drafts.entries()) if (d.blob) try { await api("PUT", `/items/${r.items[i]}/image`, d.blob, r.manage); } catch (e) { lost++; }
     const n = drafts.length; drafts.forEach(d => d.url && URL.revokeObjectURL(d.url)); drafts = []; open(false);
-    say(`판매글 ${n}개를 등록했습니다.` + (lost ? ` 캡처 ${lost}장은 올리지 못했습니다.` : ""), lost); form.reset(); single = null; load();
+    say(`판매글 ${n}개를 등록했습니다.` + (lost ? ` 캡처 ${lost}장은 올리지 못했습니다.` : ""), lost); form.reset(); single = seller = null; load();
   }
   function open(on) { const c = $("compose"); if (on && c.hidden) { c.hidden = false; buildCompose(); } else if (!on) c.hidden = true; $("write").textContent = on ? "닫기" : "판매글 올리기"; $("write").setAttribute("aria-expanded", on); }
   $("write").addEventListener("click", () => open($("compose").hidden));
@@ -300,7 +333,7 @@
     const l = mk("label", isTool(v) ? "tool" : ""), r = input({type: "radio", name: "part", value: v, checked: !v, defaultChecked: !v}); r.className = "";
     l.append(r, mk("span", "", t)); $("parts").appendChild(l); });
   JOBS.forEach(j => $("job").add(new Option(j, j))); TIERS.forEach(t => $("tier").add(new Option(t + "티어", t))); $("tier").add(new Option("확인불가", UNKNOWN));
-  const query = () => { const q = new URLSearchParams(); if (single) q.set("id", single); else for (const [k, v] of new FormData(form)) if (String(v).trim()) q.set(k, String(v).trim()); return q; };
+  const query = () => { const q = new URLSearchParams(); if (single) q.set("id", single); else { if (seller) q.set("seller", seller); for (const [k, v] of new FormData(form)) if (String(v).trim()) q.set(k, String(v).trim()); } return q; };
   async function load(more) {
     const my = ++seq, q = query(); page = more ? page + 1 : 0;
     const u = new URLSearchParams(q); if (single) { u.delete("id"); u.set("item", single); } u.delete("mine");
@@ -308,17 +341,17 @@
     q.set("page", page);
     try {
       const r = await api("GET", "/items?" + q); if (my !== seq) return;
-      if (!more) $("lots").innerHTML = "";
+      if (!more) { $("lots").innerHTML = ""; sellerBar(r.seller); }
       r.items.filter(i => OPTIONS[i.option]).forEach(i => $("lots").appendChild(lot(i)));
       $("count").textContent = r.total + "개"; $("more").hidden = !r.more;
-      if (single) { const p = mk("p", "single", "공유받은 판매글만 보고 있습니다. "); p.appendChild(btn("text", "전체 판매글 보기", () => { single = null; load(); })); $("lots").prepend(p); }
-      if (!r.total) { const e = mk("div", "empty"), any = [...q.keys()].some(k => !["page", "sort", "id"].includes(k));
-        e.appendChild(mk("span", "", single ? "이미 지워진 판매글입니다." : form.mine.checked ? "아직 올린 판매글이 없습니다." : any ? "조건에 맞는 판매글이 없습니다. 검색어를 줄이거나 조건을 풀어 보세요." : "아직 판매글이 없습니다. 첫 판매글을 올려 보세요."));
+      if (single) { const p = mk("p", "single", "공유받은 판매글만 보고 있습니다. "); p.appendChild(btn("text", "모든 판매글 확인하기", () => { single = null; load(); })); $("lots").prepend(p); }
+      if (!r.total) { const e = mk("div", "empty"), any = [...q.keys()].some(k => !["page", "sort", "id", "seller"].includes(k));
+        e.appendChild(mk("span", "", single ? "이미 지워진 판매글입니다." : form.mine.checked ? "아직 올린 판매글이 없습니다." : seller && !any ? "지금 판매 중인 글이 없습니다." : any ? "조건에 맞는 판매글이 없습니다. 검색어를 줄이거나 조건을 풀어 보세요." : "아직 판매글이 없습니다. 첫 판매글을 올려 보세요."));
         if (any && !single) e.appendChild(btn("", "조건 지우기", () => { form.reset(); load(); })); $("lots").appendChild(e); }
     } catch (e) { if (my !== seq) return; if (more) page--; else $("lots").innerHTML = ""; if (e.status === 401) { form.mine.checked = false; } say(e.message, true); }
   }
   form.addEventListener("submit", e => { e.preventDefault(); single = null; load(); });
-  form.addEventListener("change", e => { if (e.target.id !== "q") { single = null; load(); } });
+  form.addEventListener("change", e => { if (e.target.id !== "q") { single = null; if (e.target.name === "mine" && e.target.checked) seller = null; load(); } });
   let timer; $("q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { single = null; load(); }, 350); });
   $("more").addEventListener("click", () => load(true));
 

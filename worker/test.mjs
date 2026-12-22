@@ -89,6 +89,12 @@ try {
   ok("내 판매글과 요청 수", (await call("GET", "/items?mine=1", null, seller)).j.items[0].requests === 1);
   ok("남의 글 수정 거절", (await call("PATCH", "/items/" + di, {sold: true}, blocked)).s === 403);
   ok("판매완료 처리와 숨김", (await call("PATCH", "/items/" + di, {sold: true}, seller)).j.sold === 1 && await find({nickless: 1}) === 3 && (await call("POST", `/items/${di}/requests`, buy)).s === 409);
+  // 판매자 링크
+  const code = (await call("GET", "/me", null, seller)).j.user.code, sl = await call("POST", "/posts", {nick: "판매자", items: [item, {...item, value: 2}]}, seller), by = async (q, h) => (await call("GET", "/items?" + new URLSearchParams(q), null, h)).j;
+  ok("판매자 코드는 한 번 만들면 그대로, 디스코드 ID 아님", /^[0-9a-f]{12}$/.test(code) && (await call("GET", "/me", null, seller)).j.user.code === code && (await call("GET", "/me", null, blocked)).j.user.code !== code);
+  ok("링크로 그 판매자의 판매 중인 글만", await by({seller: code}).then(r => r.total === 2 && r.seller.nick === "판매자" && r.items.every(i => sl.j.items.includes(i.id)) && !/discord_id|1000002/.test(JSON.stringify(r))));
+  ok("판매자 안에서 검색, 없는 코드는 빈 목록", (await by({seller: code, minq: 60})).total === 1 && await by({seller: "없음"}).then(r => r.total === 0 && r.seller === null) && await by({seller: "1000002"}).then(r => r.total === 0));
+  for (const i of sl.j.items) await call("DELETE", "/items/" + i, null, seller);
   // 연락 설정
   const seen = async id => (await call("GET", "/items?id=" + id)).j.items[0], dmCount = async () => (await fetch(D + "/dms").then(r => r.json())).dms.length;
   const cp = await call("POST", "/posts", {nick: "연락", items: [item], phone: "816-5356", phone_show: false, notify: false, via: ["phone", "discord"]}, seller), ci = cp.j.items[0], cu = `/posts/${cp.j.post}/contact`;

@@ -389,7 +389,7 @@ textarea.ctl{display:block;height:auto;padding:10px 12px;line-height:1.5;resize:
 .link-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin-top:20px;padding:10px 0;border-block:1px solid var(--line);font-size:14px;color:var(--soft)}
 .link-bar p{flex:1;min-width:240px}
 .admin-bar{color:var(--text)}
-.admin-bar:not([hidden]) + .link-bar{margin-top:0;border-top:0}
+.admin-bar:not([hidden]) + .link-bar,.seller-bar:not([hidden]) ~ .link-bar{margin-top:0;border-top:0}
 .compose{margin:8px 0 28px;padding:20px;background:var(--panel);border:1px solid var(--line);border-radius:6px}
 .compose .drop{min-height:104px;height:auto;margin-bottom:8px}
 .draft{display:grid;grid-template-columns:150px minmax(0,1fr);gap:16px;padding:16px 0;border-top:1px solid var(--line)}
@@ -431,6 +431,9 @@ textarea.ctl{display:block;height:auto;padding:10px 12px;line-height:1.5;resize:
 .checks .shown{padding:0}
 #lots{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;margin-top:16px}
 #lots > .single,#lots > .empty{grid-column:1/-1}
+.seller-bar p{font-size:16px;color:var(--text)}
+.share-dlg textarea{font-size:14px}
+.share-dlg .dim,.share-dlg .warn-text{margin:8px 0 14px;font-size:13.5px}
 .single{font-size:14px;color:var(--soft)}
 .more{display:block;margin:18px auto 0}
 /* 넓은 화면 4칸, 좁아지면 3칸, 2칸. 휴대폰은 한 칸에 캡처를 옆으로 */

@@ -100,7 +100,11 @@ const on = (method, path, fn) => routes.push([method, new RegExp("^/api" + path.
 on("GET", "/me", async c => {
   const u = await user(c), a = await admin(c);
   const last = u && await c.db.prepare("SELECT phone FROM posts WHERE discord_id = ? AND phone IS NOT NULL ORDER BY created DESC LIMIT 1").bind(u.discord_id).first();
-  return {discord: discord.ready(c.env), app: c.env.DISCORD_CLIENT_ID || null, user: u && {name: u.name, dm: !!u.dm_ok, phone: last?.phone || null}, admin: a && {name: a.name}};
+  if (u && !u.code) {                          // 판매자 링크용 코드는 처음 한 번만 만든다
+    await c.db.prepare("UPDATE users SET code = ? WHERE discord_id = ? AND code IS NULL").bind(randomId(6), u.discord_id).run();
+    u.code = (await c.db.prepare("SELECT code FROM users WHERE discord_id = ?").bind(u.discord_id).first()).code;
+  }
+  return {discord: discord.ready(c.env), app: c.env.DISCORD_CLIENT_ID || null, user: u && {name: u.name, dm: !!u.dm_ok, phone: last?.phone || null, code: u.code}, admin: a && {name: a.name}};
 });
 on("POST", "/logout", async c => {
   const u = await user(c);
@@ -183,6 +187,11 @@ on("GET", "/items", async c => {
   const number = k => { const v = p.get(k); return v && isFinite(+v) ? +v : null; };
   const me = await user(c), mine = p.get("mine") === "1" ? await needUser(c) : null;
   if (mine) add("p.discord_id = ?", mine.discord_id);
+  let seller;
+  if (p.get("seller")) {
+    seller = await c.db.prepare("SELECT u.discord_id, p.nick FROM users u LEFT JOIN posts p ON p.discord_id = u.discord_id WHERE u.code = ? ORDER BY p.created DESC LIMIT 1").bind(p.get("seller")).first();
+    add("p.discord_id = ?", seller ? seller.discord_id : "");
+  }
   if (p.get("id")) add("i.id = ?", p.get("id"));
   else if (!mine && p.get("sold") !== "1") add("i.sold = 0");
   for (const w of (p.get("q") || "").slice(0, 60).split(/\s+/).filter(Boolean).slice(0, 5))
@@ -202,7 +211,7 @@ on("GET", "/items", async c => {
       p.discord_id IS NOT NULL AS discord, t.tier, t.valid ${me ? ", p.discord_id IS ? AS own, CASE WHEN p.discord_id IS ? THEN (SELECT COUNT(*) FROM requests r WHERE r.item_id = i.id) END AS requests" : ""}
       ${from} ORDER BY i.sold, ${SORTS[Object.hasOwn(SORTS, p.get("sort")) ? p.get("sort") : "new"]} LIMIT ${PAGE} OFFSET ${page * PAGE}`).bind(...(me ? [me.discord_id, me.discord_id] : []), ...args),
     c.db.prepare(`SELECT COUNT(*) AS n ${from}`).bind(...args)]);
-  return {items: rows.results, total: count.results[0].n, more: (page + 1) * PAGE < count.results[0].n};
+  return {items: rows.results, seller: seller === undefined ? undefined : seller && {nick: seller.nick}, total: count.results[0].n, more: (page + 1) * PAGE < count.results[0].n};
 });
 
 on("POST", "/posts", async c => {

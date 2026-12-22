@@ -1,9 +1,11 @@
 CREATE TABLE IF NOT EXISTS tiers (
   option TEXT PRIMARY KEY, tier TEXT, valid INTEGER, comment TEXT NOT NULL DEFAULT '', updated INTEGER NOT NULL
 );
+-- code: 판매자 링크(trade.html?seller=코드)에 쓰는 임의의 글자. 디스코드 ID 는 밖으로 내보내지 않는다
 CREATE TABLE IF NOT EXISTS users (
-  discord_id TEXT PRIMARY KEY, name TEXT NOT NULL, dm_ok INTEGER NOT NULL DEFAULT 0
+  discord_id TEXT PRIMARY KEY, name TEXT NOT NULL, dm_ok INTEGER NOT NULL DEFAULT 0, code TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS users_code ON users (code);
 CREATE TABLE IF NOT EXISTS sessions (
   hash TEXT PRIMARY KEY, discord_id TEXT NOT NULL, expires INTEGER NOT NULL
 );
