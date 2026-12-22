@@ -400,6 +400,8 @@ textarea.ctl{display:block;height:auto;padding:10px 12px;line-height:1.5;resize:
 .contact{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px 20px;margin:0;padding:16px 0;border:0;border-top:1px solid var(--line);min-width:0}
 .contact .parts{margin:0}
 .contact > p{grid-column:1/-1;margin:0;font-size:14px}
+/* 이름은 길이와 상관없이 항상 태그 아랫줄 한 줄 */
+.lot .cloth{flex:0 0 100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lot-via{display:flex;flex-wrap:wrap;gap:2px 14px;margin-bottom:12px;font-size:13.5px;color:var(--dim)}
 .lot-via strong{color:var(--text);font-weight:600}
 .compose-foot{display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px;padding-top:16px;border-top:1px solid var(--line)}

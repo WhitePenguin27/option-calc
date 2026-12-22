@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-700.css">
 <script src="theme.js?v=cdc083d3"></script>
-<link rel="stylesheet" href="style.css?v=f1d4db27">
+<link rel="stylesheet" href="style.css?v=644a6bd7">
 </head>
 <body>
 <aside class="promo" aria-label="홍보">
@@ -236,7 +236,7 @@
     const q = mk("div", "lot-q"); if (isTool(it.part)) q.append(mk("span", "dim", `도구 (옷은 최대 ${o.hi}%)`)); else q.append(gaugeEl(it.option, it.value, true), numUnit(mk("span"), "품질 " + (quality(it.option, it.value) * 100).toFixed(1) + "%"));
     const cloth = [it.name, G[it.gender]].filter(Boolean).join(", "), meta = mk("div", "minor");
     if (it.part) meta.append(mk("span", "tag part", it.part)); meta.append(mk("span", "tag", o.job)); if (it.valid === 1) meta.append(mk("span", "valid yes", "유효옵"));
-    if (cloth) meta.append(mk("span", "", cloth));
+    if (cloth) { const c = mk("span", "cloth", cloth); c.title = cloth; meta.append(c); }
     const foot = mk("div", "lot-foot"), who = mk("div", "lot-who"), act = mk("div", "lot-act"), panel = mk("div", "panel"), dlg = mk("dialog", "lot-dlg"), title = mk("h3");
     who.append(mk("strong", "", it.nick), mk("span", "", ago(it.created)));
     const price = numUnit(mk("div", "lot-price"), it.sold ? "판매완료" : priceText(it.price));
