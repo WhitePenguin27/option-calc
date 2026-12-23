@@ -399,6 +399,8 @@ textarea.ctl{display:block;height:auto;padding:10px 12px;line-height:1.5;resize:
 
 .with-act{display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:16px}
 .with-act .btn.primary{width:auto}
+.write-act{display:grid;gap:8px}
+@media (max-width:560px){.write-act{width:100%;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}}
 .link-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin-top:20px;padding:10px 0;border-block:1px solid var(--line);font-size:14px;color:var(--soft)}
 .link-bar p{flex:1;min-width:240px}
 .admin-bar{color:var(--text)}

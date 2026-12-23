@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-700.css">
 <script src="theme.js?v=cdc083d3"></script>
-<link rel="stylesheet" href="style.css?v=85718395">
+<link rel="stylesheet" href="style.css?v=b170687a">
 </head>
 <body>
 <aside class="promo" aria-label="홍보">
@@ -33,7 +33,7 @@
   <header class="page-head with-act">
     <div><h1>거래 게시판</h1>
     <p>옵션 옷을 찾아 구매를 요청하거나, 캡처를 올려 판매글을 등록하세요.</p></div>
-    <button class="btn primary" id="write" type="button">판매글 올리기</button>
+    <div class="write-act"><button class="btn primary" id="write" type="button">판매글 올리기</button><button class="btn" id="writeSet" type="button">세트로 판매하기</button></div>
   </header>
   <div class="link-bar seller-bar" id="sellerBar" hidden></div>
   <div class="link-bar admin-bar" id="adminBar" hidden></div>
@@ -332,8 +332,10 @@
     const n = drafts.length, asSet = bundle; bundle = false; whole = {price: null, memo: ""}; kindPicked = false; drafts.forEach(d => d.url && URL.revokeObjectURL(d.url)); drafts = []; open(false);
     say((asSet ? `아이템 ${n}개를 세트로 등록했습니다.` : `판매글 ${n}개를 등록했습니다.`) + (lost ? ` 캡처 ${lost}장은 올리지 못했습니다.` : ""), lost); form.reset(); single = seller = null; load();
   }
-  function open(on) { const c = $("compose"); if (on && c.hidden) { c.hidden = false; buildCompose(); } else if (!on) c.hidden = true; $("write").textContent = on ? "닫기" : "판매글 올리기"; $("write").setAttribute("aria-expanded", on); }
-  $("write").addEventListener("click", () => open($("compose").hidden));
+  function open(on) { const c = $("compose"); if (on && c.hidden) { c.hidden = false; buildCompose(); } else if (!on) c.hidden = true; $("write").textContent = on ? "닫기" : "판매글 올리기"; $("write").setAttribute("aria-expanded", on); $("writeSet").hidden = on; }
+  // 두 버튼은 같은 등록 칸을 연다. 판매 방식만 미리 골라 두고, 안에서 바꿀 수 있다
+  $("write").addEventListener("click", () => { if (!drafts.length) bundle = false; open($("compose").hidden); });
+  $("writeSet").addEventListener("click", () => { bundle = true; open(true); $("write").focus(); });
   document.addEventListener("paste", e => { const fs = [...(e.clipboardData ? e.clipboardData.files : [])]; if (fs.length) { e.preventDefault(); addFiles(fs); } });
 
   /* ───────── 판매 목록 ───────── */
@@ -454,7 +456,7 @@
 
   /* ───────── 시작 ───────── */
   for (const [k, v] of new URLSearchParams(location.search)) { const f = k !== "mine" && form.elements[k]; if (!f) continue; if (f.type === "checkbox") f.checked = v === "1"; else f.value = v; }
-  if (!API) { $("write").disabled = true; return say(NO_SERVER, true); }
+  if (!API) { $("write").disabled = $("writeSet").disabled = true; return say(NO_SERVER, true); }
   if (loginResult) say(loginResult.text, !loginResult.ok);
   try { conf = await api("GET", "/me"); me = conf.user; showKinds(conf.sets, new URLSearchParams(location.search).get("set")); if (!me) store.set(localStorage, "trade-session", null); $("mineBox").hidden = !me; account(); adminLink($("adminLink"), conf, "trade");
     if (conf.admin) { $("adminBar").hidden = false; const t = mk("p"); t.append(mk("strong", "", "관리자로 로그인 중"), ` (${conf.admin.name}). 다른 사람의 판매글도 고치거나 지울 수 있습니다.`); $("adminBar").append(t, btn("slim", "세트 종류 관리", editKinds)); } } catch (e) { say(e.message, true); }
