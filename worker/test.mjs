@@ -118,6 +118,25 @@ try {
   ok("판매완료 글은 번호를 숨김", (await call("PATCH", "/items/" + ci, {sold: true}, seller)).s === 200 && (await seen(ci)).phone === null);
   ok("잘못된 연락 설정 거절", (await call("PUT", cu, {phone_show: true}, seller)).s === 400 && (await call("PUT", cu, {phone: "abc"}, seller)).s === 400 && (await call("PUT", cu, {via: ["mail"]}, seller)).s === 400);
   await call("DELETE", "/items/" + ci, null, seller);
+  // 세트 판매
+  noRates();
+  const four = [["머리", 1], ["상의", 2], ["하의", 4], ["신발", 3]].map(([part, value]) => ({...item, part, value, name: part + "옷", price: 5, memo: "낱개메모"}));
+  ok("아이템 하나로는 세트 거절", (await call("POST", "/posts", {nick: "세트상", bundle: true, items: [item]}, seller)).s === 400);
+  const sp = await call("POST", "/posts", {nick: "세트상", bundle: true, price: 900, memo: "일괄만", items: four}, seller), [s1, s2, s3] = sp.j.items, sets = async q => (await by({q: "세트상", ...q}, seller));
+  ok("세트는 목록에 한 칸, 구성 4개와 세트 가격", await sets({}).then(r => r.total === 1 && r.items.length === 1 && r.items[0].set.length === 4 && r.items[0].price === 900 && r.items[0].memo === "일괄만" && r.items[0].set.map(x => x.part).join() === "머리,상의,하의,신발" && !/discord_id|1000002/.test(JSON.stringify(r))));
+  ok("세트 안의 아이템 조건으로도 찾고 구성은 전부 나옴", await sets({part: "신발"}).then(r => r.total === 1 && r.items[0].set.length === 4) && (await sets({part: "세트"})).total === 1 && await find({q: "세트상 세트"}) === 1 && (await sets({part: "삽"})).total === 0 && (await sets({maxp: 899})).total === 0 && (await sets({minq: 70})).total === 1);
+  ok("일반 글에는 세트 표시 없음", (await call("GET", "/items?id=" + a)).j.items[0].set === undefined && !("bundle" in (await call("GET", "/items?id=" + a)).j.items[0]));
+  ok("공유 주소는 세트의 어느 아이템으로도 열림", (await call("GET", "/items?id=" + s3)).j.items[0].set.length === 4);
+  const dm0 = await dmCount(), sr = await call("POST", `/items/${s2}/requests`, buy), sd = (await fetch(D + "/dms").then(r => r.json())).dms.at(-1);
+  ok("세트 구매 요청 DM은 한 번, 구성과 가격 포함", sr.j.sent && await dmCount() === dm0 + 1 && sd.content.endsWith("세트 4개") && sd.embeds[0].fields[2].value === "900만원" && sd.embeds[0].fields[3].value.split("\n").length === 4);
+  ok("세트 요청은 세트 전체로 셈", (await sets({})).items[0].requests === 1 && (await call("GET", `/items/${s1}/requests`, null, seller)).j.requests.length === 1 && (await call("GET", `/items/${s1}/requests`, null, blocked)).s === 403);
+  const se = await call("PATCH", "/items/" + s1, {price: 800, memo: "수정", items: [{id: s2, value: 1.5, price: 1}, {id: a, value: 1}]}, seller);
+  ok("세트 수정: 가격과 메모는 전체, 수치는 그 아이템만", se.s === 200 && se.j.price === 800 && await sets({}).then(r => r.items[0].price === 800 && r.items[0].memo === "수정" && Math.abs(r.items[0].set[1].value) === 1.5 && Math.abs(r.items[0].set[0].value) === 1) && Math.abs((await call("GET", "/items?id=" + a)).j.items[0].value) === 4);
+  ok("세트 안에 틀린 값이 있으면 아무것도 안 바뀜", (await call("PATCH", "/items/" + s1, {price: 1, items: [{id: s2, value: 99}]}, seller)).s === 400 && (await sets({})).items[0].price === 800);
+  ok("남은 세트를 수정·삭제할 수 없음", (await call("PATCH", "/items/" + s1, {price: 1}, blocked)).s === 403 && (await call("DELETE", "/items/" + s1, null, blocked)).s === 403);
+  ok("판매완료는 세트 전체", (await call("PATCH", "/items/" + s3, {sold: true}, seller)).j.sold === 1 && (await sets({hidesold: 1})).total === 0 && (await sets({sold: 1})).total === 1 && (await call("POST", `/items/${s1}/requests`, buy)).s === 409);
+  await call("PUT", `/items/${s2}/image`, png, seller);
+  ok("세트 삭제는 통째로, 캡처와 요청도 함께", (await call("DELETE", "/items/" + s1, null, seller)).s === 200 && (await sets({sold: 1})).total === 0 && (await call("GET", `/items/${s2}/image`)).s === 404 && (await call("GET", `/items/${s3}/requests`, null, seller)).s === 404);
   // 티어
   const t = {option: "시공 시간 감소", tier: "S", valid: 1, comment: "좋음"};
   ok("관리자 아니면 티어 수정 거절", (await call("PUT", "/tiers", t)).s === 403 && (await call("PUT", "/tiers", t, seller)).s === 403);
