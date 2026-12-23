@@ -251,7 +251,7 @@
     const g = mk("div", "item-form"), p = input({type: "number", min: "1", step: "1", inputMode: "numeric", placeholder: "비우면 협의", value: d.price ?? ""}), m = input({maxLength: 200, value: d.memo});
     p.addEventListener("input", () => { d.price = p.value.trim() === "" || isNaN(+p.value) ? null : +p.value; }); m.addEventListener("input", () => { d.memo = m.value; });
     const k = select([["", "세트 없음"], ...kinds.map(s => [s.id, s.name])], d.set_id || ""); k.addEventListener("change", () => { d.set_id = +k.value || null; if (picked) picked(); });
-    g.append(field("세트 종류 (맞는 세트가 없으면 세트 없음)", k, "w2"), field("세트 전체 가격 (만원)", p, "w2"), field("세트 메모", m, "w4")); return g;
+    g.append(field("세트 종류 (직접 고를 수 있습니다)", k, "w2"), field("세트 전체 가격 (만원)", p, "w2"), field("세트 메모", m, "w4")); return g;
   }
   function itemForm(d, inSet) {                      // 등록과 수정이 함께 쓰는 입력 칸. 값은 d 에 바로 담긴다.
     const g = mk("div", "item-form"), set = (k, el, f) => { el.addEventListener("input", () => { d[k] = f(el.value); }); return el; };
@@ -270,10 +270,10 @@
   }
   // 모든 아이템 이름에 세트 이름의 낱말이 다 들어 있으면 그 세트로 미리 골라 둔다. 직접 고른 뒤에는 바꾸지 않는다
   let kindPicked = false;
-  const guessSet = list => (kinds.find(s => list.every(d => s.name.split(" ").every(w => (d.name || "").includes(w)))) || {id: null}).id;
+  const guessSet = list => (list.length && kinds.find(s => list.every(d => s.name.split(" ").every(w => (d.name || "").includes(w)))) || {id: null}).id;
   // 따로 팔지, 모두 묶어 한 번에 팔지. 세트면 가격과 메모를 세트에 하나만 적는다
   function showWay() {
-    wayBox.innerHTML = ""; if (!drafts.length) return;
+    wayBox.innerHTML = "";
     const g = mk("fieldset", "contact"), f = mk("div", "field"), row = mk("div", "parts"); f.setAttribute("role", "group"); f.setAttribute("aria-label", "판매 방식");
     [[false, "따로따로 판매"], [true, "세트로 한 번에 판매"]].forEach(([v, t]) => { const l = mk("label"), i = input({type: "radio", name: "way", checked: bundle === v}); i.className = "";
       i.addEventListener("change", () => { bundle = v; showDrafts(); const c = wayBox.querySelector("input:checked"); if (c) c.focus(); }); l.append(i, mk("span", "", t)); row.appendChild(l); });
