@@ -79,10 +79,12 @@ const sellerCode = async (c, nick, password) => "p" + (await hmac(c.env.SECRET, 
 async function itemOf(c, id) {
   return await c.db.prepare("SELECT * FROM items WHERE id = ?").bind(id).first() || fail(404, "이미 지워진 판매글입니다.");
 }
+// 고른 세트 종류. 없으면 null (세트 없음)
+const kindOf = async (c, id) => id == null ? null : Number.isInteger(id) && await c.db.prepare("SELECT id, name FROM set_kinds WHERE id = ?").bind(id).first() || fail(400, "없는 세트 종류입니다. 새로고침한 뒤 다시 골라 주세요.");
 async function managedItem(c, id, ownerOnly) {
   const item = await itemOf(c, id), post = await c.db.prepare("SELECT * FROM posts WHERE id = ?").bind(item.post_id).first();
   await needManage(c, post, ownerOnly);
-  return {...item, bundle: post.bundle};
+  return {...item, bundle: post.bundle, set_id: post.set_id};
 }
 // 세트면 세트의 모든 아이템, 아니면 그 아이템 하나
 const together = async (c, item) => item.bundle ? (await c.db.prepare("SELECT * FROM items WHERE post_id = ? ORDER BY rowid").bind(item.post_id).all()).results : [item];
@@ -109,7 +111,8 @@ on("GET", "/me", async c => {
     await c.db.prepare("UPDATE users SET code = ? WHERE discord_id = ? AND code IS NULL").bind(randomId(6), u.discord_id).run();
     u.code = (await c.db.prepare("SELECT code FROM users WHERE discord_id = ?").bind(u.discord_id).first()).code;
   }
-  return {discord: discord.ready(c.env), app: c.env.DISCORD_CLIENT_ID || null, user: u && {name: u.name, dm: !!u.dm_ok, phone: last?.phone || null, code: u.code}, admin: a && {name: a.name}};
+  const sets = (await c.db.prepare("SELECT id, name FROM set_kinds ORDER BY id").all()).results;
+  return {sets, discord: discord.ready(c.env), app: c.env.DISCORD_CLIENT_ID || null, user: u && {name: u.name, dm: !!u.dm_ok, phone: last?.phone || null, code: u.code}, admin: a && {name: a.name}};
 });
 on("POST", "/logout", async c => {
   const u = await user(c);
@@ -184,6 +187,25 @@ on("PUT", "/tiers", async c => {
   return row;
 });
 
+/* 세트 종류: 관리자만 편집. 바꿀 때마다 새 목록을 돌려준다 */
+const setKinds = async (c, method, id) => {
+  if (!await admin(c)) fail(403, "세트 종류는 관리자만 고칠 수 있습니다.");
+  let n = 0;
+  if (method === "DELETE") n = (await c.db.batch([      // 이 종류로 올라온 세트는 지우지 않고 '세트 없음'으로 바꾼다
+    c.db.prepare("UPDATE posts SET set_id = NULL WHERE set_id = ?").bind(id), c.db.prepare("DELETE FROM set_kinds WHERE id = ?").bind(id)]))[0].meta.changes;
+  else {
+    const name = text((await body(c.req)).name, "세트 이름", 20, true).replace(/\s+/g, " ");
+    if (name === "세트 없음") fail(400, "'세트 없음'은 이미 기본으로 들어 있습니다.");
+    if (await c.db.prepare("SELECT 1 FROM set_kinds WHERE name = ? AND id IS NOT ?").bind(name, id ?? null).first()) fail(409, "같은 이름의 세트가 이미 있습니다.");
+    if (id === undefined) await c.db.prepare("INSERT INTO set_kinds (name) VALUES (?)").bind(name).run();
+    else if (!(await c.db.prepare("UPDATE set_kinds SET name = ? WHERE id = ?").bind(name, id).run()).meta.changes) fail(404, "이미 삭제된 세트 종류입니다.");
+  }
+  return {changed: n, sets: (await c.db.prepare("SELECT id, name FROM set_kinds ORDER BY id").all()).results};
+};
+on("POST", "/sets", c => setKinds(c, "POST"));
+on("PUT", "/sets/:id", (c, {id}) => setKinds(c, "PUT", +id || 0));
+on("DELETE", "/sets/:id", (c, {id}) => setKinds(c, "DELETE", +id || 0));
+
 /* 판매글 목록과 검색 */
 const SORTS = {new: "i.created DESC, i.id", cheap: "i.price IS NULL, i.price, i.id", quality: "i.quality DESC, i.id"};
 on("GET", "/items", async c => {
@@ -201,20 +223,21 @@ on("GET", "/items", async c => {
   if (p.get("id")) add("i.id = ?", p.get("id"));
   else if (p.get("hidesold") === "1" || !mine && p.get("sold") !== "1") add("i.sold = 0");
   for (const w of (p.get("q") || "").slice(0, 60).split(/\s+/).filter(Boolean).slice(0, 5))
-    add("instr(lower(replace(i.option || '|' || i.job || '|' || p.nick || '|' || i.name || '|' || i.memo || '|' || ifnull(i.part, '') || iif(p.bundle = 1, '|세트', ''), ' ', '')), lower(?)) > 0", w);
+    add("instr(lower(replace(i.option || '|' || i.job || '|' || p.nick || '|' || i.name || '|' || i.memo || '|' || ifnull(i.part, '') || iif(p.bundle = 1, '|' || ifnull(k.name, '') || '세트', ''), ' ', '')), lower(?)) > 0", w);
   if (p.get("job")) add("i.job = ?", p.get("job"));
   if (p.get("part") === "세트") add("p.bundle = 1");
+  if (p.get("set") === "none") add("p.bundle = 1 AND k.id IS NULL"); else if (number("set") !== null) add("p.bundle = 1 AND p.set_id = ?", number("set"));
   if (PARTS.includes(p.get("part"))) add("i.part = ?", p.get("part"));
   if (["m", "f"].includes(p.get("gender"))) add("i.gender = ?", p.get("gender"));
   if (TIERS.includes(p.get("tier"))) add("t.tier = ?", p.get("tier"));
   if (p.get("valid") === "1") add("t.valid = 1");
   if (number("minq") !== null) add("i.quality >= ?", number("minq") / 100 - 1e-9);
   if (number("maxp") !== null) add("i.price <= ?", number("maxp"));
-  const from = `FROM items i JOIN posts p ON p.id = i.post_id LEFT JOIN tiers t ON t.option = i.option ${where.length ? "WHERE " + where.join(" AND ") : ""}`;
+  const from = `FROM items i JOIN posts p ON p.id = i.post_id LEFT JOIN tiers t ON t.option = i.option LEFT JOIN set_kinds k ON k.id = p.set_id ${where.length ? "WHERE " + where.join(" AND ") : ""}`;
   const page = Math.min(Math.max(Math.floor(number("page") || 0), 0), 1000);
   // 세트는 조건에 맞는 아이템이 하나라도 있으면 한 칸으로 나온다. MAX 덕분에 나머지 칸은 품질이 가장 높은 아이템의 값이다
   const [rows, count] = await c.db.batch([
-    c.db.prepare(`SELECT MAX(i.quality), p.bundle, i.id, i.post_id AS post, i.option, i.value, i.price, i.memo, i.name, i.gender, i.part, i.has_image AS image, i.sold, i.created, p.nick, p.via,
+    c.db.prepare(`SELECT MAX(i.quality), p.bundle, k.id AS set_id, k.name AS set_name, i.id, i.post_id AS post, i.option, i.value, i.price, i.memo, i.name, i.gender, i.part, i.has_image AS image, i.sold, i.created, p.nick, p.via,
       CASE WHEN p.phone_show = 1 AND i.sold = 0 THEN p.phone END AS phone,
       p.discord_id IS NOT NULL AS discord, t.tier, t.valid ${me ? ", p.discord_id IS ? AS own, CASE WHEN p.discord_id IS ? THEN CASE WHEN p.bundle = 1 THEN (SELECT COUNT(*) FROM items x JOIN requests r ON r.item_id = x.id WHERE x.post_id = p.id) ELSE (SELECT COUNT(*) FROM requests r WHERE r.item_id = i.id) END END AS requests" : ""}
       ${from} GROUP BY ${LOT} ORDER BY i.sold, ${SORTS[Object.hasOwn(SORTS, p.get("sort")) ? p.get("sort") : "new"]} LIMIT ${PAGE} OFFSET ${page * PAGE}`).bind(...(me ? [me.discord_id, me.discord_id] : []), ...args),
@@ -222,7 +245,7 @@ on("GET", "/items", async c => {
   const sets = rows.results.filter(r => r.bundle).map(r => r.post);
   const parts = sets.length ? (await c.db.prepare(`SELECT i.post_id AS post, i.id, i.option, i.value, i.name, i.gender, i.part, i.has_image AS image, t.tier, t.valid
     FROM items i LEFT JOIN tiers t ON t.option = i.option WHERE i.post_id IN (${sets.map(() => "?").join()}) ORDER BY i.rowid`).bind(...sets).all()).results.sort((a, b) => PARTS.indexOf(a.part) - PARTS.indexOf(b.part)) : [];      // 머리, 상의, 하의, 신발 순
-  const items = rows.results.map(({bundle, "MAX(i.quality)": _, ...r}) => bundle ? {...r, set: parts.filter(x => x.post === r.post).map(({post, ...x}) => x)} : r);
+  const items = rows.results.map(({bundle, set_id, set_name, "MAX(i.quality)": _, ...r}) => bundle ? {...r, set_id, set_name, set: parts.filter(x => x.post === r.post).map(({post, ...x}) => x)} : r);
   return {items, seller: seller === undefined ? undefined : seller && {nick: seller.nick}, total: count.results[0].n, more: (page + 1) * PAGE < count.results[0].n};
 });
 
@@ -230,7 +253,7 @@ on("POST", "/posts", async c => {
   const b = await body(c.req), u = await user(c), nick = text(b.nick, "닉네임", 20, true), k = contactFields(b);
   if (!Array.isArray(b.items) || !b.items.length) fail(400, "판매할 아이템을 하나 이상 넣어 주세요.");
   if (b.items.length > MAX_ITEMS) fail(400, `한 번에 ${MAX_ITEMS}개까지 올릴 수 있습니다.`);
-  const bundle = +!!b.bundle;
+  const bundle = +!!b.bundle, kind = bundle ? await kindOf(c, b.set_id) : null;
   if (bundle && b.items.length < 2) fail(400, "세트에는 아이템을 두 개 이상 넣어 주세요.");
   const items = b.items.map(i => ({id: randomId(8), ...itemFields({...i, ...(bundle && {price: b.price, memo: b.memo})})}));
   let salt = null, hash = null, code = null;
@@ -242,8 +265,8 @@ on("POST", "/posts", async c => {
   if (!u) { hash = await hashPassword(c.env.SECRET, salt, b.password); code = await sellerCode(c, nick, b.password); }
   const id = randomId(8);
   await c.db.batch([
-    c.db.prepare("INSERT INTO posts (id, nick, discord_id, pw_salt, pw_hash, created, phone, phone_show, notify, via, seller, bundle) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(id, nick, u ? u.discord_id : null, salt, hash, c.now, k.phone, k.phone_show, k.notify, k.via, code, bundle),
+    c.db.prepare("INSERT INTO posts (id, nick, discord_id, pw_salt, pw_hash, created, phone, phone_show, notify, via, seller, bundle, set_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(id, nick, u ? u.discord_id : null, salt, hash, c.now, k.phone, k.phone_show, k.notify, k.via, code, bundle, kind && kind.id),
     ...items.map(i => c.db.prepare("INSERT INTO items (id, post_id, option, job, value, quality, price, memo, name, gender, part, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .bind(i.id, id, i.option, i.job, i.value, i.quality, i.price, i.memo, i.name, i.gender, i.part, c.now))]);
   return {post: id, items: items.map(i => i.id), manage: u ? null : await manageToken(c, id)};
@@ -288,6 +311,7 @@ on("PATCH", "/items/:id", async (c, {id}) => {
   const old = await managedItem(c, id), b = await body(c.req);
   // 세트는 items 로 아이템별 내용을, 나머지 값으로 세트 전체의 가격, 메모, 판매완료를 고친다
   const all = await together(c, old), edits = old.bundle ? (Array.isArray(b.items) ? b.items : []) : [{...b, id}];
+  const kind = old.bundle ? await kindOf(c, b.set_id === undefined ? old.set_id : b.set_id) : null;
   const next = all.map(o => {
     const {option, value, price, memo, name, gender, part} = o, e = edits.find(x => x && x.id === o.id);
     const shared = old.bundle ? {price: b.price === undefined ? price : b.price, memo: b.memo === undefined ? memo : b.memo} : {};
@@ -296,10 +320,10 @@ on("PATCH", "/items/:id", async (c, {id}) => {
   const sold = b.sold == null ? old.sold : +!!b.sold;
   // 오래된 판매완료 글을 다시 팔면 그때부터 2주를 센다 (바로 지워지지 않게)
   const created = old.sold && !sold && old.created < c.now - KEEP_ITEMS ? c.now : old.created;
-  await c.db.batch(next.map(f => c.db.prepare("UPDATE items SET option = ?, job = ?, value = ?, quality = ?, price = ?, memo = ?, name = ?, gender = ?, part = ?, sold = ?, created = ? WHERE id = ?")
-    .bind(f.option, f.job, f.value, f.quality, f.price, f.memo, f.name, f.gender, f.part, sold, created, f.id)));
+  await c.db.batch([...(old.bundle ? [c.db.prepare("UPDATE posts SET set_id = ? WHERE id = ?").bind(kind && kind.id, old.post_id)] : []), ...next.map(f => c.db.prepare("UPDATE items SET option = ?, job = ?, value = ?, quality = ?, price = ?, memo = ?, name = ?, gender = ?, part = ?, sold = ?, created = ? WHERE id = ?")
+    .bind(f.option, f.job, f.value, f.quality, f.price, f.memo, f.name, f.gender, f.part, sold, created, f.id))]);
   const out = ({id, option, value, name, gender, part}) => ({id, option, value, name, gender, part}), {price, memo} = next[0];
-  return old.bundle ? {price, memo, sold, set: next.map(out)} : {...out(next[0]), price, memo, sold};
+  return old.bundle ? {price, memo, sold, set_id: kind && kind.id, set_name: kind && kind.name, set: next.map(out)} : {...out(next[0]), price, memo, sold};
 });
 on("DELETE", "/items/:id", async (c, {id}) => {
   const item = await managedItem(c, id), ids = (await together(c, item)).map(i => i.id), list = ids.map(() => "?").join();      // 세트는 통째로 지운다
@@ -338,14 +362,14 @@ on("POST", "/items/:id/requests", async (c, {id}) => {
   const item = await itemOf(c, id);
   if (item.sold) fail(409, "이미 판매가 끝난 아이템입니다.");
   await limit(c, "req", 10, 10 * MIN);
-  const post = await c.db.prepare("SELECT discord_id, notify, bundle FROM posts WHERE id = ?").bind(item.post_id).first();
+  const post = await c.db.prepare("SELECT p.discord_id, p.notify, p.bundle, k.name AS set_name FROM posts p LEFT JOIN set_kinds k ON k.id = p.set_id WHERE p.id = ?").bind(item.post_id).first();
   await limit(c, "req:" + (post.bundle ? item.post_id : id), 3, HOUR);
   const rid = randomId(8);
   await c.db.prepare("INSERT INTO requests (id, item_id, nick, phone, message, created) VALUES (?, ?, ?, ?, ?, ?)").bind(rid, id, nick, phone, message, c.now).run();
   let sent = false;
   if (post.discord_id && !post.notify) await c.db.prepare("UPDATE requests SET delivered = 2 WHERE id = ?").bind(rid).run();
   else if (post.discord_id) {
-    sent = await discord.dm(c.env, post.discord_id, discord.requestMessage(c.env, item, {nick, phone, message}, post.bundle ? await together(c, {...item, bundle: 1}) : null));
+    sent = await discord.dm(c.env, post.discord_id, discord.requestMessage(c.env, item, {nick, phone, message}, post.bundle ? await together(c, {...item, bundle: 1}) : null, post.set_name));
     await c.db.batch([c.db.prepare("UPDATE requests SET delivered = ? WHERE id = ?").bind(+sent, rid),
       c.db.prepare("UPDATE users SET dm_ok = ? WHERE discord_id = ?").bind(+sent, post.discord_id)]);
   }

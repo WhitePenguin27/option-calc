@@ -411,6 +411,9 @@ textarea.ctl{display:block;height:auto;padding:10px 12px;line-height:1.5;resize:
 .item-form .w2{grid-column:span 2}
 .item-form .w3{grid-column:span 3}
 .item-form .w4{grid-column:1/-1}
+.kind{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:8px 0}
+.kind.add{grid-template-columns:minmax(0,1fr) auto;align-items:end;margin-top:10px;padding-top:16px;border-top:1px solid var(--line)}
+.kind .btn.primary{width:auto}
 .set-edit{padding-top:14px;margin-top:14px;border-top:1px solid var(--line)}
 .set-edit + .manage-act{margin-top:14px}
 .way .contact{grid-template-columns:1fr;gap:8px;margin-top:12px}
@@ -542,6 +545,7 @@ a.set-shot{background:#0e1513}
   .item-form .w3,.item-form .w4{grid-column:1/-1}
   .search .toolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
   .search .toolbar .field,.search .toolbar .field.short{width:auto;min-width:0}
+  .search .toolbar .field:first-child{grid-column:span 2}
   .search .toolbar .field label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
 @media (max-width:560px){

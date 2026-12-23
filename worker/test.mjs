@@ -135,6 +135,20 @@ try {
   ok("세트 안에 틀린 값이 있으면 아무것도 안 바뀜", (await call("PATCH", "/items/" + s1, {price: 1, items: [{id: s2, value: 99}]}, seller)).s === 400 && (await sets({})).items[0].price === 800);
   ok("남은 세트를 수정·삭제할 수 없음", (await call("PATCH", "/items/" + s1, {price: 1}, blocked)).s === 403 && (await call("DELETE", "/items/" + s1, null, blocked)).s === 403);
   ok("판매완료는 세트 전체", (await call("PATCH", "/items/" + s3, {sold: true}, seller)).j.sold === 1 && (await sets({hidesold: 1})).total === 0 && (await sets({sold: 1})).total === 1 && (await call("POST", `/items/${s1}/requests`, buy)).s === 409);
+  await call("PATCH", "/items/" + s1, {sold: false}, seller);
+  const kinds = async () => (await call("GET", "/me")).j.sets;
+  ok("세트 종류 추가는 관리자만", (await call("POST", "/sets", {name: "x"})).s === 403 && (await call("POST", "/sets", {name: "x"}, seller)).s === 403 && (await call("POST", "/sets", {name: "x"}, adminAsSeller)).s === 403 && (await kinds()).length === 0);
+  const velvet = "벨벳 크리스마스", vk = (await call("POST", "/sets", {name: velvet}, admin)).j.sets[0].id;
+  ok("관리자가 세트 종류 추가, 같은 이름과 빈 이름 거절", (await kinds())[0].name === velvet && (await call("POST", "/sets", {name: " 벨벳  크리스마스 "}, admin)).s === 409 && (await call("POST", "/sets", {name: " "}, admin)).s === 400 && (await call("POST", "/sets", {name: "세트 없음"}, admin)).s === 400);
+  const vp = await call("POST", "/posts", {nick: "세트상", bundle: true, set_id: vk, items: four}, seller), v1 = vp.j.items[0];
+  ok("세트 종류로 거르기, 고르지 않으면 세트 없음", await sets({set: vk}).then(r => r.total === 1 && r.items[0].set_name === velvet) && await sets({set: "none"}).then(r => r.total === 1 && r.items[0].post === sp.j.post && r.items[0].set_name === null) && await find({set: "none", q: "홍길동"}) === 0 && await find({q: "벨벳크리스마스세트"}) === 1);
+  ok("없는 세트 종류 거절", (await call("POST", "/posts", {nick: "x", bundle: true, set_id: 999, items: four}, seller)).s === 400 && (await call("PATCH", "/items/" + s1, {set_id: "a"}, seller)).s === 400);
+  await call("POST", `/items/${v1}/requests`, buy);
+  ok("DM에 세트 종류 표시", (await fetch(D + "/dms").then(r => r.json())).dms.at(-1).content.endsWith("벨벳 크리스마스 세트 4개"));
+  ok("판매자가 세트 종류 수정, 다른 것만 고치면 그대로", (await call("PATCH", "/items/" + v1, {price: 5}, seller)).j.set_name === velvet && (await call("PATCH", "/items/" + v1, {set_id: null}, seller)).j.set_name === null && (await sets({set: "none"})).total === 2 && (await call("PATCH", "/items/" + v1, {set_id: vk}, seller)).j.set_id === vk);
+  ok("이름을 고치면 올라온 세트에도 반영", (await call("PUT", "/sets/" + vk, {name: "새 이름"}, seller)).s === 403 && (await call("PUT", "/sets/" + vk, {name: "새 이름"}, admin)).s === 200 && (await sets({set: vk})).items[0].set_name === "새 이름" && (await call("PUT", "/sets/999", {name: "없음"}, admin)).s === 404);
+  ok("종류를 지우면 세트는 남고 세트 없음으로", (await call("DELETE", "/sets/" + vk, null, seller)).s === 403 && await call("DELETE", "/sets/" + vk, null, admin).then(r => r.j.changed === 1 && r.j.sets.length === 0) && (await sets({set: "none"})).total === 2);
+  await call("DELETE", "/items/" + vp.j.items[0], null, seller);
   await call("PUT", `/items/${s2}/image`, png, seller);
   ok("세트 삭제는 통째로, 캡처와 요청도 함께", (await call("DELETE", "/items/" + s1, null, seller)).s === 200 && (await sets({sold: 1})).total === 0 && (await call("GET", `/items/${s2}/image`)).s === 404 && (await call("GET", `/items/${s3}/requests`, null, seller)).s === 404);
   // 티어

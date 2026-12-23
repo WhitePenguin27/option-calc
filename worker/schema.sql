@@ -17,10 +17,13 @@ CREATE TABLE IF NOT EXISTS admin_sessions (
 -- 판매글 하나에 아이템 여러 개. discord_id 가 있으면 디스코드로, 없으면 비밀번호로 관리
 -- phone_show: 1 이면 번호를 누구나 봄. notify: 0 이면 연동돼 있어도 DM 을 보내지 않음. via: 거래방식 (discord, phone 을 쉼표로)
 -- bundle: 1 이면 이 글의 아이템을 모두 한 번에 파는 세트. 가격, 메모, 판매완료는 세트의 모든 아이템에 같은 값을 적는다
+-- set_id: 세트 종류 (set_kinds). NULL 이면 세트 없음
 CREATE TABLE IF NOT EXISTS posts (
   id TEXT PRIMARY KEY, nick TEXT NOT NULL, discord_id TEXT, pw_salt TEXT, pw_hash TEXT, created INTEGER NOT NULL,
-  phone TEXT, phone_show INTEGER NOT NULL DEFAULT 0, notify INTEGER NOT NULL DEFAULT 1, via TEXT NOT NULL DEFAULT '', seller TEXT, bundle INTEGER NOT NULL DEFAULT 0
+  phone TEXT, phone_show INTEGER NOT NULL DEFAULT 0, notify INTEGER NOT NULL DEFAULT 1, via TEXT NOT NULL DEFAULT '', seller TEXT, bundle INTEGER NOT NULL DEFAULT 0, set_id INTEGER
 );
+-- 세트 종류. 관리자가 거래 게시판에서 추가, 수정, 삭제한다
+CREATE TABLE IF NOT EXISTS set_kinds (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE);
 CREATE INDEX IF NOT EXISTS posts_seller ON posts (seller);
 -- part: 머리, 상의, 하의, 신발, 곡괭이, 삽, 낚시대, 도끼. 도구의 quality 는 -1 (최대치를 몰라 계산하지 않음)
 CREATE TABLE IF NOT EXISTS items (

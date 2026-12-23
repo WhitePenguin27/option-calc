@@ -43,12 +43,13 @@ export async function dm(env, userId, message) {
   } catch (e) { console.error(e.message); return false; }
 }
 const esc = s => s.replace(/[\\*_~`|>#\[\]()<:@-]/g, "\\$&");
-export function requestMessage(env, item, r, set) {            // set: 세트 판매글이면 세트의 모든 아이템
+export function requestMessage(env, item, r, set, kind) {            // set: 세트 판매글이면 세트의 모든 아이템
   const price = item.price ? item.price.toLocaleString("ko-KR") + "만원" : "가격 협의";
   const cloth = [item.part, item.name, {m: "남", f: "여"}[item.gender]].filter(Boolean).join(", ");
   const one = i => `${i.option} ${i.value}${calc.unitOf(i.option)}`;
-  if (set) return {content: `구매 요청이 왔습니다: 세트 ${set.length}개`, embeds: [{
-    title: `세트 ${set.length}개 (${calc.PARTS.filter(p => set.some(i => i.part === p)).join(", ")})`, url: `${env.SITE_URL}trade.html?item=${item.id}`, description: esc(r.message), color: 0x5fd6a4,
+  const label = set && `${kind ? kind + " " : ""}세트 ${set.length}개`;
+  if (set) return {content: `구매 요청이 왔습니다: ${label}`, embeds: [{
+    title: `${label} (${calc.PARTS.filter(p => set.some(i => i.part === p)).join(", ")})`, url: `${env.SITE_URL}trade.html?item=${item.id}`, description: esc(r.message), color: 0x5fd6a4,
     fields: [{name: "닉네임", value: esc(r.nick), inline: true}, {name: "전화번호", value: r.phone, inline: true}, {name: "세트 가격", value: price, inline: true},
       {name: "세트 구성", value: set.map(i => `${i.part}: ${one(i)}`).join("\n").slice(0, 1024)}]}]};
   return {content: `구매 요청이 왔습니다: ${item.option} ${Math.abs(item.value)}${calc.unitOf(item.option)}`, embeds: [{

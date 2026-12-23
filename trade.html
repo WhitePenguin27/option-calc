@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-700.css">
 <script src="theme.js?v=cdc083d3"></script>
-<link rel="stylesheet" href="style.css?v=0e425838">
+<link rel="stylesheet" href="style.css?v=85718395">
 </head>
 <body>
 <aside class="promo" aria-label="홍보">
@@ -45,6 +45,7 @@
     <div class="search-main"><input id="q" name="q" class="ctl" type="search" placeholder="옵션, 아이템 이름, 닉네임, 메모 검색" aria-label="검색어"><button class="btn" type="submit">검색</button></div>
     <div class="parts" id="parts" role="radiogroup" aria-label="부위"></div>
     <div class="toolbar">
+      <div class="field"><label for="set">세트 종류</label><select id="set" name="set" class="ctl sm"><option value="">전체</option></select></div>
       <div class="field"><label for="job">직업</label><select id="job" name="job" class="ctl sm"><option value="">전체</option></select></div>
       <div class="field"><label for="tier">티어</label><select id="tier" name="tier" class="ctl sm"><option value="">전체</option></select></div>
       <div class="field"><label for="gender">성별</label><select id="gender" name="gender" class="ctl sm"><option value="">전체</option><option value="m">남</option><option value="f">여</option></select></div>
@@ -77,7 +78,9 @@
   const signed = (name, v) => (OPTIONS[name].neg ? "−" : "") + num(Math.abs(v));
   // 세트는 it.set 에 구성 아이템이 들어 있고, 가격과 메모, 판매완료는 세트 전체의 것이다
   const partsOf = set => PARTS.filter(p => set.some(i => i.part === p)).join(", ");
-  const labelOf = it => it.set ? `세트 ${it.set.length}개 (${partsOf(it.set)})` : `${it.option} ${signed(it.option, it.value)}${unitOf(it.option)}`;
+  const setTitle = it => `${it.set_name ? it.set_name + " " : ""}세트 ${it.set.length}개`;
+  const labelOf = it => it.set ? `${setTitle(it)} (${partsOf(it.set)})` : `${it.option} ${signed(it.option, it.value)}${unitOf(it.option)}`;
+  let kinds = [];                                      // 세트 종류 [{id, name}]. 관리자가 편집한다
   let me = null, conf = {}, page = 0, seq = 0, single = new URLSearchParams(location.search).get("item"), seller = new URLSearchParams(location.search).get("seller");
   // 비밀번호를 맞힌 글의 관리 표 (이 탭을 닫으면 사라짐)
   let keys = {}; try { keys = JSON.parse(store.get(sessionStorage, "trade-keys") || "{}"); } catch (e) {}
@@ -113,7 +116,7 @@
     const head = [link, "", `**${items[0].nick} 판매 목록** (${items.length}개)`], tail = phone ? ["", `인게임 전화 ${phone}`] : [];
     const order = i => NAMES.indexOf(i.option), sorted = items.filter(i => !i.set).sort((a, b) => order(a) - order(b) || Math.abs(b.value) - Math.abs(a.value));      // 옵션 표 순서라 같은 직업, 같은 옵션끼리 모인다
     const one = i => `[${[OPTIONS[i.option].job, i.part, G[i.gender]].filter(Boolean).join(", ")}] ${labelOf(i)}`;
-    const lines = [...items.filter(i => i.set).map(i => [`* **세트 ${i.set.length}개, 한 번에 판매** / ${priceText(i.price)}`, ...i.set.map(x => `  * ${one(x)}`)].join("\n")),
+    const lines = [...items.filter(i => i.set).map(i => [`* **${setTitle(i)}, 한 번에 판매** / ${priceText(i.price)}`, ...i.set.map(x => `  * ${one(x)}`)].join("\n")),
       ...sorted.map(i => `* ${one(i)} / ${priceText(i.price)}`)];
     let n = lines.length; const make = () => [...head, ...lines.slice(0, n), ...(n < lines.length ? [`* 외 ${lines.length - n}개는 위 링크에서 볼 수 있습니다.`] : []), ...tail].join("\n");
     while (n > 1 && make().length > LIMIT) n--;
@@ -132,9 +135,9 @@
     for (let p = 0; p < 30; p++) { const r = await api("GET", `/items?${q}&page=${p}`); items.push(...r.items.filter(i => !i.sold && OPTIONS[i.option])); if (!r.more || r.items.some(i => i.sold)) break; }
     return items;
   }
-  function openDialog(...els) {
+  function openDialog(title, ...els) {
     const dlg = mk("dialog", "lot-dlg share-dlg"), head = mk("div", "dlg-head");
-    head.append(mk("h3", "", "내 판매글 복사하기"), btn("slim", "닫기", () => dlg.close())); dlg.append(head, ...els);
+    head.append(mk("h3", "", title), btn("slim", "닫기", () => dlg.close())); dlg.append(head, ...els);
     dlg.addEventListener("close", () => dlg.remove()); document.body.appendChild(dlg); dlg.showModal(); return dlg;
   }
   function askSeller() {                               // 연동하지 않았으면 글을 올릴 때 쓴 닉네임과 비밀번호로 찾는다
@@ -142,7 +145,7 @@
     const n = input({maxLength: 20, required: true, value: store.get(localStorage, "trade-nick") || "", autocomplete: "off"}), p = input({type: "password", maxLength: 64, required: true, autocomplete: "off"});
     ids.append(field("닉네임", n), field("비밀번호", p));
     f.append(mk("p", "dim", "판매글을 올릴 때 쓴 닉네임과 비밀번호를 적어 주세요. 둘 다 같은 글만 한 목록으로 묶입니다."), ids, b, note);
-    const dlg = openDialog(f); (n.value ? p : n).focus();
+    const dlg = openDialog("내 판매글 복사하기", f); (n.value ? p : n).focus();
     f.addEventListener("submit", e => { e.preventDefault(); run(b, note, async () => {
       const {code} = await api("POST", "/seller", {nick: n.value, password: p.value}), items = await onSale("seller=" + code);
       if (!items.length) throw new Error(NOTHING);
@@ -156,7 +159,28 @@
       try { await navigator.clipboard.writeText(ta.value); } catch (e) { ta.focus(); ta.select(); if (!document.execCommand("copy")) { note.className = "note err"; note.textContent = "복사하지 못했습니다. 글을 선택한 뒤 Ctrl+C를 눌러 주세요."; return; } }
       note.className = "note"; note.textContent = "복사했습니다. 디스코드에 붙여넣으세요."; });
     ta.addEventListener("input", count); count();
-    openDialog(ta, size, copy, note); copy.focus();
+    openDialog("내 판매글 복사하기", ta, size, copy, note); copy.focus();
+  }
+  /* ───────── 세트 종류 (관리자가 편집) ───────── */
+  function showKinds(list, pick) {
+    kinds = list || []; const s = $("set"), v = pick ?? s.value; s.length = 1;
+    kinds.forEach(k => s.add(new Option(k.name, k.id))); s.add(new Option("세트 없음", "none")); s.value = v; if (s.selectedIndex < 0) s.value = "";
+  }
+  function editKinds() {
+    const list = mk("div", "kinds"), note = mk("p", "note"), f = mk("form", "kind add"), n = input({maxLength: 20, required: true, autocomplete: "off"}), add = mk("button", "btn primary", "추가"); note.setAttribute("role", "status");
+    const apply = (r, msg) => { showKinds(r.sets); draw(); note.className = "note"; note.textContent = msg; if (!$("compose").hidden) showDrafts(); load(); };
+    const draw = () => {
+      list.innerHTML = ""; if (!kinds.length) list.append(mk("p", "dim", "등록한 세트 종류가 없습니다."));
+      kinds.forEach(k => {
+        const row = mk("form", "kind"), name = input({maxLength: 20, required: true, value: k.name, autocomplete: "off"}), save = mk("button", "btn", "이름 저장"); name.setAttribute("aria-label", k.name + " 이름");
+        row.append(name, save, btn("text", "삭제", function () { if (confirm(`"${k.name}" 세트 종류를 삭제할까요? 이 종류로 올라온 판매글은 지워지지 않고 "세트 없음"으로 바뀝니다.`)) run(this, note, async () => { const r = await api("DELETE", "/sets/" + k.id); apply(r, `삭제했습니다: ${k.name}` + (r.changed ? `. 판매글 ${r.changed}개가 "세트 없음"으로 바뀌었습니다.` : "")); }); }));
+        row.addEventListener("submit", e => { e.preventDefault(); run(save, note, async () => apply(await api("PUT", "/sets/" + k.id, {name: name.value}), `저장했습니다: ${name.value.trim()}`)); });
+        list.append(row);
+      });
+    };
+    f.append(field("새 세트 이름", n), add);
+    f.addEventListener("submit", e => { e.preventDefault(); run(add, note, async () => { const v = n.value.trim(); apply(await api("POST", "/sets", {name: v}), `추가했습니다: ${v}`); n.value = ""; n.focus(); }); });
+    draw(); openDialog("세트 종류 관리", mk("p", "dim", "판매글을 올릴 때와 검색할 때 고르는 목록입니다. 이름을 고치면 이미 올라온 세트에도 새 이름이 나옵니다."), list, f, note);
   }
   function sellerBar(s) {                              // 판매자 링크로 들어왔을 때
     const box = $("sellerBar"); box.innerHTML = ""; box.hidden = !seller; if (!me) $("account").hidden = !!seller || !conf.discord; if (!seller) return;
@@ -165,7 +189,7 @@
   }
 
   /* ───────── 판매글 올리기 ───────── */
-  let bundle = false, whole = {price: null, memo: ""};      // 세트로 올릴 때 세트 전체의 가격과 메모
+  let bundle = false, whole = {price: null, memo: ""};      // 세트로 올릴 때 세트 전체의 종류, 가격, 메모
   let drafts = [], reading = Promise.resolve(), pw, nick, contact;
   const VIA = {discord: "디스코드", phone: "인게임 전화"};
   let radioNo = 0;
@@ -223,10 +247,11 @@
     box.append(drop, file, capture, btn("text", "캡처 없이 직접 입력", () => { drafts.push({option: null, value: null, price: null, name: "", part: null, gender: null, memo: ""}); showDrafts(); }), wayBox, draftBox, contact, foot, composeNote);
     showDrafts();
   }
-  function wholeForm(d) {                              // 세트 전체의 가격과 메모
+  function wholeForm(d, picked) {                      // 세트 전체의 종류, 가격, 메모
     const g = mk("div", "item-form"), p = input({type: "number", min: "1", step: "1", inputMode: "numeric", placeholder: "비우면 협의", value: d.price ?? ""}), m = input({maxLength: 200, value: d.memo});
     p.addEventListener("input", () => { d.price = p.value.trim() === "" || isNaN(+p.value) ? null : +p.value; }); m.addEventListener("input", () => { d.memo = m.value; });
-    g.append(field("세트 전체 가격 (만원)", p), field("세트 메모", m, "w3")); return g;
+    const k = select([["", "세트 없음"], ...kinds.map(s => [s.id, s.name])], d.set_id || ""); k.addEventListener("change", () => { d.set_id = +k.value || null; if (picked) picked(); });
+    g.append(field("세트 종류 (맞는 세트가 없으면 세트 없음)", k, "w2"), field("세트 전체 가격 (만원)", p, "w2"), field("세트 메모", m, "w4")); return g;
   }
   function itemForm(d, inSet) {                      // 등록과 수정이 함께 쓰는 입력 칸. 값은 d 에 바로 담긴다.
     const g = mk("div", "item-form"), set = (k, el, f) => { el.addEventListener("input", () => { d[k] = f(el.value); }); return el; };
@@ -243,6 +268,9 @@
     if (!inSet) g.append(field("메모", set("memo", input({maxLength: 200, value: d.memo}), v => v), "w4"));
     return g;
   }
+  // 모든 아이템 이름에 세트 이름의 낱말이 다 들어 있으면 그 세트로 미리 골라 둔다. 직접 고른 뒤에는 바꾸지 않는다
+  let kindPicked = false;
+  const guessSet = list => (kinds.find(s => list.every(d => s.name.split(" ").every(w => (d.name || "").includes(w)))) || {id: null}).id;
   // 따로 팔지, 모두 묶어 한 번에 팔지. 세트면 가격과 메모를 세트에 하나만 적는다
   function showWay() {
     wayBox.innerHTML = ""; if (!drafts.length) return;
@@ -251,7 +279,9 @@
       i.addEventListener("change", () => { bundle = v; showDrafts(); const c = wayBox.querySelector("input:checked"); if (c) c.focus(); }); l.append(i, mk("span", "", t)); row.appendChild(l); });
     f.append(mk("span", "", "판매 방식"), row);
     g.append(f, mk("p", "dim", !bundle ? "아이템마다 판매글이 하나씩 올라갑니다." : "아래 아이템을 모두 한 번에 사는 사람에게만 팝니다. 판매글 하나로 올라가고 가격도 하나만 적습니다." + (drafts.length < 2 ? " 아이템을 두 개 이상 넣어 주세요." : "")));
-    wayBox.append(g); if (bundle) wayBox.append(wholeForm(whole));
+    wayBox.append(g); if (!bundle) return;
+    if (!kindPicked) whole.set_id = guessSet(drafts);
+    wayBox.append(wholeForm(whole, () => { kindPicked = true; }));
   }
   function showDrafts() {
     draftBox.innerHTML = ""; showWay();
@@ -299,7 +329,7 @@
     store.set(localStorage, "trade-nick", nick.value.trim()); keepContact(k, !!me);
     let lost = 0;
     for (const [i, d] of drafts.entries()) if (d.blob) try { await api("PUT", `/items/${r.items[i]}/image`, d.blob, r.manage); } catch (e) { lost++; }
-    const n = drafts.length, asSet = bundle; bundle = false; whole = {price: null, memo: ""}; drafts.forEach(d => d.url && URL.revokeObjectURL(d.url)); drafts = []; open(false);
+    const n = drafts.length, asSet = bundle; bundle = false; whole = {price: null, memo: ""}; kindPicked = false; drafts.forEach(d => d.url && URL.revokeObjectURL(d.url)); drafts = []; open(false);
     say((asSet ? `아이템 ${n}개를 세트로 등록했습니다.` : `판매글 ${n}개를 등록했습니다.`) + (lost ? ` 캡처 ${lost}장은 올리지 못했습니다.` : ""), lost); form.reset(); single = seller = null; load();
   }
   function open(on) { const c = $("compose"); if (on && c.hidden) { c.hidden = false; buildCompose(); } else if (!on) c.hidden = true; $("write").textContent = on ? "닫기" : "판매글 올리기"; $("write").setAttribute("aria-expanded", on); }
@@ -311,7 +341,7 @@
   const zoneOf = it => isTool(it.part) ? "tool" : isHigh(it.option, it.value) ? "hi" : "lo", FOLD = 4;
   function setBody(it, body) {                         // 세트 카드: 구성 아이템을 한 줄씩
     const head = mk("div", "tip-head"), ul = mk("ul", "set-list"), rest = it.set.length - FOLD;
-    const h = mk("h3", "tip-name", `세트 ${it.set.length}개`); h.append(mk("small", "", partsOf(it.set))); head.append(h, mk("span", "set-mark", "한 번에 판매"));
+    const h = mk("h3", "tip-name", setTitle(it)); h.append(mk("small", "", partsOf(it.set))); head.append(h, mk("span", "set-mark", "한 번에 판매"));
     it.set.forEach((x, i) => {
       const li = mk("li", "tip-zone " + zoneOf(x)), info = mk("div", "set-info"), name = mk("div", "set-name"), sub = mk("div", "set-sub"), val = mk("div", "val");
       if (x.image) { const a = mk("a", "set-shot"), im = mk("img"); a.href = im.src = `${API}/items/${x.id}/image`; a.target = "_blank"; a.rel = "noopener"; im.alt = `${x.option} 캡처 크게 보기`; im.loading = "lazy"; a.append(im); li.append(a); } else li.append(mk("span", "set-shot"));
@@ -375,7 +405,7 @@
     const patch = async (c, msg) => { const {set, ...r} = await api("PATCH", `/items/${it.id}`, c, keys[it.post]), merge = (x, y) => Object.assign(x, y, y.option && y.option !== x.option && {tier: null, valid: null});
       if (set) { Object.assign(it, r); it.set.forEach(x => merge(x, set.find(y => y.id === x.id) || {})); } else merge(it, r); const n = lot(it); el.replaceWith(n); say(msg); };
     const save = btn("", "수정 저장", act(() => {
-      if (d.set) { if (d.set.some(x => !x.option || !x.part || x.value == null)) throw new Error("모든 아이템의 옵션, 부위, 수치를 채워 주세요."); return patch({price: d.price, memo: d.memo, items: d.set.map(({id, option, value, name, part, gender}) => ({id, option, value, name, part, gender}))}, "세트를 수정했습니다."); }
+      if (d.set) { if (d.set.some(x => !x.option || !x.part || x.value == null)) throw new Error("모든 아이템의 옵션, 부위, 수치를 채워 주세요."); return patch({set_id: d.set_id || null, price: d.price, memo: d.memo, items: d.set.map(({id, option, value, name, part, gender}) => ({id, option, value, name, part, gender}))}, "세트를 수정했습니다."); }
       if (!d.option) throw new Error("옵션을 골라 주세요."); return patch({option: d.option, value: d.value, price: d.price, name: d.name, part: d.part, gender: d.gender, memo: d.memo}, `수정했습니다: ${d.option}`); }));
     const sold = btn("", it.sold ? "다시 판매" : "판매완료로 바꾸기", act(() => patch({sold: !it.sold}, it.sold ? "다시 판매 중으로 바꿨습니다." : "판매완료로 바꿨습니다.")));
     const del = btn("text", "삭제", function () { if (confirm(`${it.set ? labelOf(it) + " 전체를" : `"${it.option}" 판매글을`} 받은 구매 요청과 함께 지울까요? 되돌릴 수 없습니다.`)) act(async () => { await api("DELETE", `/items/${it.id}`, null, keys[it.post]); el.remove(); say("판매글을 지웠습니다."); }).call(this); });
@@ -426,8 +456,8 @@
   for (const [k, v] of new URLSearchParams(location.search)) { const f = k !== "mine" && form.elements[k]; if (!f) continue; if (f.type === "checkbox") f.checked = v === "1"; else f.value = v; }
   if (!API) { $("write").disabled = true; return say(NO_SERVER, true); }
   if (loginResult) say(loginResult.text, !loginResult.ok);
-  try { conf = await api("GET", "/me"); me = conf.user; if (!me) store.set(localStorage, "trade-session", null); $("mineBox").hidden = !me; account(); adminLink($("adminLink"), conf, "trade");
-    if (conf.admin) { $("adminBar").hidden = false; const t = mk("p"); t.append(mk("strong", "", "관리자로 로그인 중"), ` (${conf.admin.name}). 다른 사람의 판매글도 고치거나 지울 수 있습니다.`); $("adminBar").append(t); } } catch (e) { say(e.message, true); }
+  try { conf = await api("GET", "/me"); me = conf.user; showKinds(conf.sets, new URLSearchParams(location.search).get("set")); if (!me) store.set(localStorage, "trade-session", null); $("mineBox").hidden = !me; account(); adminLink($("adminLink"), conf, "trade");
+    if (conf.admin) { $("adminBar").hidden = false; const t = mk("p"); t.append(mk("strong", "", "관리자로 로그인 중"), ` (${conf.admin.name}). 다른 사람의 판매글도 고치거나 지울 수 있습니다.`); $("adminBar").append(t, btn("slim", "세트 종류 관리", editKinds)); } } catch (e) { say(e.message, true); }
   if (!$("compose").hidden) buildCompose();
   load();
 })();
