@@ -157,6 +157,10 @@ try {
   const mv = await seen(mi), dmText = async () => JSON.stringify((await fetch(D + "/dms").then(r => r.json())).dms.at(-1));
   ok("옵션 없는 기타 아이템 등록", mp.s === 200 && mv.option === "" && mv.value === 50 && mv.name === "연성석" && mv.part === "기타");
   ok("기타는 이름과 1 이상 정수 개수가 필요", (await Promise.all([{name: " "}, {value: 0}, {value: 1.5}, {value: undefined}, {value: 1e6}].map(x => call("POST", "/posts", {nick: "x", password: "1234", items: [{...misc, ...x}]})))).every(r => r.s === 400));
+  ok("판매 단위: 안 적으면 개, 세트도 가능, 없는 단위는 거절", mv.unit === "개" && (await call("PATCH", "/items/" + mi, {unit: "세트"}, seller)).j.unit === "세트" && (await seen(mi)).unit === "세트" && (await call("PATCH", "/items/" + mi, {unit: "상자"}, seller)).s === 400);
+  await call("POST", `/items/${mi}/requests`, buy); ok("DM에 세트당 가격", /연성석 50세트/.test(await dmText()) && /세트당 30만원/.test(await dmText())); await call("PATCH", "/items/" + mi, {unit: "개"}, seller);
+  ok("기타는 만원보다 싼 값도 됨, 옷은 여전히 정수만", (await call("PATCH", "/items/" + mi, {price: 0.05}, seller)).j.price === 0.05 && (await seen(mi)).price === 0.05 && (await call("PATCH", "/items/" + mi, {price: 0}, seller)).s === 400 && (await call("POST", "/posts", {nick: "x", password: "1234", items: [{...item, price: 0.5}]})).s === 400);
+  ok("옷에는 단위를 남기지 않음", (await call("PATCH", "/items/" + mi, {option: "시공 시간 감소", value: 4, part: "하의", price: 3, unit: "세트"}, seller)).j.unit === null && (await call("PATCH", "/items/" + mi, misc, seller)).j.unit === "개");
   ok("기타로 거르기와 이름 검색, 품질 검색에서는 빠짐", await find({part: "기타"}) === 2 && await find({q: "연성석"}) === 1 && await find({part: "기타", minq: 0}) === 0);
   ok("티어 리스트의 판매 수에는 안 들어감", !("" in (await call("GET", "/tiers")).j.selling));
   ok("기타 수정, 옵션 아이템으로 바꾸고 되돌리기", (await call("PATCH", "/items/" + mi, {value: 40}, seller)).j.value === 40 && (await call("PATCH", "/items/" + mi, {option: "시공 시간 감소", value: 4, part: "하의"}, seller)).j.option === "시공 시간 감소" && (await call("PATCH", "/items/" + mi, misc, seller)).j.option === "");

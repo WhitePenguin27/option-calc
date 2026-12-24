@@ -44,9 +44,10 @@ export async function dm(env, userId, message) {
 }
 const esc = s => s.replace(/[\\*_~`|>#\[\]()<:@-]/g, "\\$&");
 export function requestMessage(env, item, r, set, kind) {            // set: 세트 판매글이면 세트의 모든 아이템
-  const price = item.price ? item.price.toLocaleString("ko-KR") + "만원" : "가격 협의";
+  const won = p => p < 1 ? Math.round(p * 1e4).toLocaleString("ko-KR") + "원" : p.toLocaleString("ko-KR", {maximumFractionDigits: 4}) + "만원";
+  const price = !item.price ? "가격 협의" : (item.part === calc.OTHER && !set ? `${item.unit || "개"}당 ` : "") + won(item.price);
   const cloth = [item.part, item.name, {m: "남", f: "여"}[item.gender]].filter(Boolean).join(", ");
-  const other = i => i.part === calc.OTHER, count = i => `${esc(i.name)}${i.value > 1 ? ` ${i.value.toLocaleString("ko-KR")}개` : ""}`;
+  const other = i => i.part === calc.OTHER, count = i => `${esc(i.name)} ${i.value.toLocaleString("ko-KR")}${i.unit || "개"}`;
   const one = i => other(i) ? count(i) : `${i.option} ${i.value}${calc.unitOf(i.option)}`;
   const label = set && `${kind ? kind + " " : ""}세트 ${set.length}개`;
   if (set) return {content: `구매 요청이 왔습니다: ${label}`, embeds: [{

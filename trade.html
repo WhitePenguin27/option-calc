@@ -74,16 +74,18 @@
 (async function () {
   const $ = id => document.getElementById(id), form = $("search");
   const say = (t, err) => { $("status").textContent = t || ""; $("status").classList.toggle("err", !!err); };
-  const priceText = p => p ? money(p) : "가격 협의", G = {m: "남", f: "여"};
+  const won = p => p < 1 ? Math.round(p * 1e4).toLocaleString("ko-KR") + "원" : Number.isInteger(p) ? money(p) : p.toLocaleString("ko-KR", {maximumFractionDigits: 4}) + "만원";
+  // 기타 아이템은 단위 하나의 값이라 "개당", "세트당"을 붙인다. 묶음 판매는 전체 가격
+  const priceText = it => !it.price ? "가격 협의" : (!it.set && isOther(it) ? unitName(it) + "당 " : "") + won(it.price), G = {m: "남", f: "여"};
   const signed = (name, v) => (OPTIONS[name].neg ? "−" : "") + num(Math.abs(v));
   // 세트는 it.set 에 구성 아이템이 들어 있고, 가격과 메모, 판매완료는 세트 전체의 것이다
   const partsOf = set => PARTS.filter(p => set.some(i => i.part === p)).join(", ");
   const setTitle = it => `${it.set_name ? it.set_name + " " : ""}세트 ${it.set.length}개`;
-  // 기타 = 옵션 없는 아이템. 이름으로 부르고 value 는 개수다
-  const isOther = i => i.part === OTHER, known = i => isOther(i) || !!OPTIONS[i.option], countText = i => i.value > 1 ? num(i.value) + "개" : "";
-  const labelOf = it => !it.set && isOther(it) ? [it.name, countText(it)].filter(Boolean).join(" ") : it.set ? `${setTitle(it)} (${partsOf(it.set)})` : `${it.option} ${signed(it.option, it.value)}${unitOf(it.option)}`;
+  // 기타 = 옵션 없는 아이템. 이름으로 부르고 value 는 수량, unit 은 판매 단위(개, 세트)다
+  const isOther = i => i.part === OTHER, known = i => isOther(i) || !!OPTIONS[i.option], unitName = i => i.unit || "개", countText = i => i.value.toLocaleString("ko-KR") + unitName(i);
+  const labelOf = it => !it.set && isOther(it) ? `${it.name} ${countText(it)}` : it.set ? `${setTitle(it)} (${partsOf(it.set)})` : `${it.option} ${signed(it.option, it.value)}${unitOf(it.option)}`;
   // 빠진 칸이 있으면 그 안내. 없으면 빈 글자
-  const lack = d => { if (!isOther(d) && !d.option) return "옵션을 골라 주세요."; if (!d.part) return "부위를 골라 주세요."; if (isOther(d)) return !(d.name || "").trim() ? "아이템 이름을 입력해 주세요." : d.value == null ? "개수를 입력해 주세요." : "";
+  const lack = d => { if (!isOther(d) && !d.option) return "옵션을 골라 주세요."; if (!d.part) return "부위를 골라 주세요."; if (isOther(d)) return !(d.name || "").trim() ? "아이템 이름을 입력해 주세요." : d.value == null ? "수량을 입력해 주세요." : "";
     return OPTIONS[d.option].tool && !isTool(d.part) ? `${d.option}은(는) 도구에만 붙는 옵션입니다. 부위를 도구로 골라 주세요.` : d.value == null ? "수치를 입력해 주세요." : ""; };
   let kinds = [];                                      // 세트 종류 [{id, name}]. 관리자가 편집한다
   let me = null, conf = {}, page = 0, seq = 0, single = new URLSearchParams(location.search).get("item"), seller = new URLSearchParams(location.search).get("seller");
@@ -121,8 +123,8 @@
     const head = [link, "", `**${items[0].nick} 판매 목록** (${items.length}개)`], tail = phone ? ["", `인게임 전화 ${phone}`] : [];
     const order = i => isOther(i) ? NAMES.length : NAMES.indexOf(i.option), sorted = items.filter(i => !i.set).sort((a, b) => order(a) - order(b) || Math.abs(b.value) - Math.abs(a.value));      // 옵션 표 순서라 같은 직업, 같은 옵션끼리 모인다
     const one = i => `[${[!isOther(i) && OPTIONS[i.option].job, i.part, G[i.gender]].filter(Boolean).join(", ")}] ${labelOf(i)}`;
-    const lines = [...items.filter(i => i.set).map(i => [`* **${setTitle(i)}, 한 번에 판매** / ${priceText(i.price)}`, ...i.set.map(x => `  * ${one(x)}`)].join("\n")),
-      ...sorted.map(i => `* ${one(i)} / ${priceText(i.price)}`)];
+    const lines = [...items.filter(i => i.set).map(i => [`* **${setTitle(i)}, 한 번에 판매** / ${priceText(i)}`, ...i.set.map(x => `  * ${one(x)}`)].join("\n")),
+      ...sorted.map(i => `* ${one(i)} / ${priceText(i)}`)];
     let n = lines.length; const make = () => [...head, ...lines.slice(0, n), ...(n < lines.length ? [`* 외 ${lines.length - n}개는 위 링크에서 볼 수 있습니다.`] : []), ...tail].join("\n");
     while (n > 1 && make().length > LIMIT) n--;
     return make();
@@ -249,7 +251,7 @@
     id.appendChild(field("닉네임", nick));
     if (!me) { pw = input({type: "password", maxLength: 64, autocomplete: "new-password"}); id.appendChild(field("비밀번호 (수정, 삭제, 내 판매글 복사에 필요)", pw)); }
     const foot = mk("div", "compose-foot"); foot.append(id, send); contact = contactForm(lastContact(), !!me);
-    box.append(drop, file, capture, btn("text", "캡처 없이 직접 입력", () => { drafts.push({option: null, value: null, price: null, name: "", part: null, gender: null, memo: ""}); showDrafts(); }), btn("text", "옵션 없는 기타 아이템 추가", () => { if (drafts.length >= 20) return; drafts.push({option: null, value: 1, price: null, name: "", part: OTHER, gender: null, memo: ""}); showDrafts(); const n = draftBox.lastChild.querySelector("input[data-name]"); if (n) n.focus(); }), wayBox, draftBox, contact, foot, composeNote);
+    box.append(drop, file, capture, btn("text", "캡처 없이 직접 입력", () => { drafts.push({option: null, value: null, price: null, name: "", part: null, gender: null, memo: ""}); showDrafts(); }), btn("text", "옵션 없는 기타 아이템 추가", () => { if (drafts.length >= 20) return; drafts.push({option: null, value: 1, unit: "개", price: null, name: "", part: OTHER, gender: null, memo: ""}); showDrafts(); const n = draftBox.lastChild.querySelector("input[data-name]"); if (n) n.focus(); }), wayBox, draftBox, contact, foot, composeNote);
     showDrafts();
   }
   function wholeForm(d, picked) {                      // 세트 전체의 종류, 가격, 메모
@@ -262,19 +264,24 @@
     const g = mk("div", "item-form"), other = isOther(d), set = (k, el, f) => { el.addEventListener("input", () => { d[k] = f(el.value); }); return el; };
     const n = v => v.trim() === "" || isNaN(+v) ? null : +v;
     const range = () => d.option && OPTIONS[d.option] && !OPTIONS[d.option].tool && (!isTool(d.part) || specOf(d.option, d.part)) ? `수치 (${OPTIONS[d.option].lo} ~ ${specOf(d.option, d.part).hi}%)` : `수치 (${unitOf(d.option)})`;
-    const val = other ? field("개수", set("value", input({type: "number", min: "1", step: "1", inputMode: "numeric", value: d.value ?? ""}), n)) : field(range(), set("value", input({type: "number", step: "0.1", inputMode: "decimal", value: d.value == null ? "" : num(Math.abs(d.value))}), n));
+    const countLabel = () => d.unit === "세트" ? "세트 수" : "개수", priceLabel = () => !other ? "가격 (만원)" : unitName(d) + "당 가격 (만원)";
+    const val = other ? field(countLabel(), set("value", input({type: "number", min: "1", step: "1", inputMode: "numeric", value: d.value ?? ""}), n)) : field(range(), set("value", input({type: "number", step: "0.1", inputMode: "decimal", value: d.value == null ? "" : num(Math.abs(d.value))}), n));
     const opt = set("option", optionSelect(d.option, "옵션을 골라 주세요"), v => v || null); const part = set("part", select([["", "골라 주세요"], ...PARTS.map(p => [p, p])], d.part || ""), v => v || null);
     const name = field(other ? "아이템 이름 (꼭 적어 주세요)" : "아이템 이름", set("name", input({maxLength: 40, value: d.name}), v => v), "w2"); name.lastChild.dataset.name = "";
     [opt, part].forEach(e => e.addEventListener("input", () => {
       if (isOther(d) !== other) {                    // 기타는 옵션과 수치 대신 개수를 적으므로 칸을 새로 그린다
-        Object.assign(d, {option: null, value: other ? null : 1}); if (swapped) return swapped(); const f = itemForm(d, inSet); g.replaceWith(f); f.querySelector("[data-part]").focus();
+        Object.assign(d, {option: null, value: other ? null : 1, unit: other ? null : "개"}); if (swapped) return swapped(); const f = itemForm(d, inSet); g.replaceWith(f); f.querySelector("[data-part]").focus();
       } else if (!other) val.firstChild.textContent = range(); }));
     part.dataset.part = "";
-    if (other) g.append(name, field("부위", part), val); else g.append(field("옵션", opt, "w2"), field("부위", part), val);
-    if (!inSet) g.append(field(other ? "전체 가격 (만원)" : "가격 (만원)", set("price", input({type: "number", min: "1", step: "1", inputMode: "numeric", placeholder: "비우면 협의", value: d.price ?? ""}), n)));
+    const unit = other && set("unit", select([["개", "개수로 판매"], ["세트", "세트로 판매"]], unitName(d)), v => v);
+    if (other) g.append(name, field("부위", part), field("판매 단위", unit), val); else g.append(field("옵션", opt, "w2"), field("부위", part), val);
+    const price = !inSet && field(priceLabel(), set("price", input({type: "number", min: other ? "0" : "1", step: other ? "any" : "1", inputMode: other ? "decimal" : "numeric", placeholder: other ? "5천원은 0.5, 비우면 협의" : "비우면 협의", value: d.price ?? ""}), n), other ? "w2" : "");
+    if (price) g.append(price);
     if (!other) g.append(name);
     g.append(field(other ? "성별 (옷일 때만)" : "성별", set("gender", select([["", other ? "없음" : "모름"], ["m", "남"], ["f", "여"]], d.gender || ""), v => v || null)));
-    if (!inSet) g.append(field("메모", set("memo", input({maxLength: 200, value: d.memo}), v => v), "w4"));
+    const memo = !inSet && field("메모", set("memo", input({maxLength: 200, value: d.memo}), v => v), "w4"); if (memo) g.append(memo);
+    const tell = () => { val.firstChild.textContent = countLabel(); if (price) price.firstChild.textContent = priceLabel(); if (memo) memo.lastChild.placeholder = d.unit === "세트" ? "한 세트의 구성. 예: 1세트 10개" : ""; };
+    if (other) { unit.addEventListener("input", tell); tell(); }
     return g;
   }
   // 모든 아이템 이름에 세트 이름의 낱말이 다 들어 있으면 그 세트로 미리 골라 둔다. 직접 고른 뒤에는 바꾸지 않는다
@@ -343,7 +350,7 @@
     if (!nick.value.trim()) throw new Error("닉네임을 입력해 주세요.");
     if (!me && pw.value.length < 4) throw new Error("비밀번호를 4자 이상으로 정해 주세요.");
     const k = contact.read();
-    const r = await api("POST", "/posts", {...k, ...(bundle && {...whole, bundle}), nick: nick.value, password: me ? undefined : pw.value, items: drafts.map(({option, value, price, name, part, gender, memo}) => ({option, value, price, name, part, gender, memo}))});
+    const r = await api("POST", "/posts", {...k, ...(bundle && {...whole, bundle}), nick: nick.value, password: me ? undefined : pw.value, items: drafts.map(({option, value, unit, price, name, part, gender, memo}) => ({option, value, unit, price, name, part, gender, memo}))});
     if (r.manage) setKey(r.post, r.manage);
     store.set(localStorage, "trade-nick", nick.value.trim()); keepContact(k, !!me);
     let lost = 0;
@@ -360,8 +367,8 @@
   /* ───────── 판매 목록 ───────── */
   const mine = it => !!it.own;
   const zoneOf = it => isTool(it.part) || isOther(it) ? "tool" : isHigh(it.option, it.value) ? "hi" : "lo", FOLD = 4;
-  // 옵션 수치. 기타 아이템은 두 개 이상일 때만 개수를 보인다
-  const showValue = (x, val) => { if (!isOther(x)) val.append(mk("span", "vnum", signed(x.option, x.value)), mk("span", "unit", unitOf(x.option))); else if (x.value > 1) val.append(mk("span", "vnum", num(x.value)), mk("span", "unit", "개")); };
+  // 옵션 수치. 기타 아이템은 수량과 단위
+  const showValue = (x, val) => { if (!isOther(x)) val.append(mk("span", "vnum", signed(x.option, x.value)), mk("span", "unit", unitOf(x.option))); else val.append(mk("span", "vnum", x.value.toLocaleString("ko-KR")), mk("span", "unit", unitName(x))); };
   function setBody(it, body) {                         // 세트 카드: 구성 아이템을 한 줄씩
     const head = mk("div", "tip-head"), ul = mk("ul", "set-list"), rest = it.set.length - FOLD;
     const h = mk("h3", "tip-name", setTitle(it)); h.append(mk("small", "", partsOf(it.set))); head.append(h, mk("span", "set-mark", "한 번에 판매"));
@@ -389,7 +396,7 @@
     if (cloth) { const c = mk("span", "cloth", cloth); c.title = cloth; meta.append(c); }
     const foot = mk("div", "lot-foot"), who = mk("div", "lot-who"), act = mk("div", "lot-act"), panel = mk("div", "panel"), dlg = mk("dialog", "lot-dlg"), title = mk("h3");
     who.append(mk("strong", "", it.nick), mk("span", "", ago(it.created)));
-    const price = numUnit(mk("div", "lot-price"), priceText(it.price));
+    const price = numUnit(mk("div", "lot-price"), priceText(it));
     // 카드가 좁아서 구매 요청과 관리는 창으로 띄운다
     const dhead = mk("div", "dlg-head"); dhead.append(title, btn("slim", "닫기", () => dlg.close())); dlg.append(dhead, panel);
     const show = (kind, fn) => () => { title.textContent = `${kind}: ${labelOf(it)}`; panel.innerHTML = ""; dlg.showModal(); fn(); const f = panel.querySelector("input,textarea,select"); if (f) f.focus(); };
@@ -428,8 +435,8 @@
     const patch = async (c, msg) => { const {set, ...r} = await api("PATCH", `/items/${it.id}`, c, keys[it.post]), merge = (x, y) => Object.assign(x, y, y.option !== undefined && y.option !== x.option && {tier: null, valid: null});
       if (set) { Object.assign(it, r); it.set.forEach(x => merge(x, set.find(y => y.id === x.id) || {})); } else merge(it, r); const n = lot(it); el.replaceWith(n); say(msg); };
     const save = btn("", "수정 저장", act(() => {
-      if (d.set) { d.set.forEach((x, i) => { const l = lack(x); if (l) throw new Error(`${i + 1}번째 아이템: ${l}`); }); return patch({set_id: d.set_id || null, price: d.price, memo: d.memo, items: d.set.map(({id, option, value, name, part, gender}) => ({id, option, value, name, part, gender}))}, "세트를 수정했습니다."); }
-      const l = lack(d); if (l) throw new Error(l); return patch({option: d.option, value: d.value, price: d.price, name: d.name, part: d.part, gender: d.gender, memo: d.memo}, `수정했습니다: ${labelOf(d)}`); }));
+      if (d.set) { d.set.forEach((x, i) => { const l = lack(x); if (l) throw new Error(`${i + 1}번째 아이템: ${l}`); }); return patch({set_id: d.set_id || null, price: d.price, memo: d.memo, items: d.set.map(({id, option, value, unit, name, part, gender}) => ({id, option, value, unit, name, part, gender}))}, "세트를 수정했습니다."); }
+      const l = lack(d); if (l) throw new Error(l); return patch({option: d.option, value: d.value, unit: d.unit, price: d.price, name: d.name, part: d.part, gender: d.gender, memo: d.memo}, `수정했습니다: ${labelOf(d)}`); }));
     const sold = btn("", it.sold ? "다시 판매" : "판매완료로 바꾸기", act(() => patch({sold: !it.sold}, it.sold ? "다시 판매 중으로 바꿨습니다." : "판매완료로 바꿨습니다.")));
     const del = btn("text", "삭제", function () { if (confirm(`${it.set ? labelOf(it) + " 전체를" : `"${labelOf(it)}" 판매글을`} 받은 구매 요청과 함께 지울까요? 되돌릴 수 없습니다.`)) act(async () => { await api("DELETE", `/items/${it.id}`, null, keys[it.post]); el.remove(); say("판매글을 지웠습니다."); }).call(this); });
     row.append(save, sold, del);

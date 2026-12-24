@@ -26,10 +26,11 @@ CREATE TABLE IF NOT EXISTS posts (
 CREATE TABLE IF NOT EXISTS set_kinds (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE);
 CREATE INDEX IF NOT EXISTS posts_seller ON posts (seller);
 -- part: 머리, 상의, 하의, 신발, 곡괭이, 삽, 낚시대, 도끼. 도구의 quality 는 -1 (최대치를 몰라 계산하지 않음)
---       기타 = 옵션 없는 아이템. option 과 job 은 빈 글자, value 는 개수, quality 는 -1
+--       기타 = 옵션 없는 아이템. option 과 job 은 빈 글자, value 는 수량, quality 는 -1
+-- unit: 기타 아이템의 판매 단위 (개, 세트). 가격은 이 단위 하나의 값이다. 다른 부위는 NULL
 CREATE TABLE IF NOT EXISTS items (
   id TEXT PRIMARY KEY, post_id TEXT NOT NULL, option TEXT NOT NULL, job TEXT NOT NULL, value REAL NOT NULL, quality REAL NOT NULL,
-  price INTEGER, memo TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', gender TEXT, part TEXT, has_image INTEGER NOT NULL DEFAULT 0, sold INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL
+  price INTEGER, memo TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', gender TEXT, part TEXT, has_image INTEGER NOT NULL DEFAULT 0, sold INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, unit TEXT
 );
 CREATE INDEX IF NOT EXISTS items_list ON items (sold, created);
 CREATE INDEX IF NOT EXISTS items_post ON items (post_id);

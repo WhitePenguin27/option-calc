@@ -8,6 +8,7 @@ const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const TIERS = ["S", "A", "B", "C", "D", "?"],      // "?" = 확인불가, null = 미정 (유효옵은 1 유효, 0 쓰레기, 2 확인불가, null 미정)
   PAGE = 36, MAX_ITEMS = 20, MAX_IMAGE = 200 * 1024, KEEP_REQUESTS = 30 * DAY, KEEP_ITEMS = 14 * DAY;      // 팔리지 않은 판매글은 2주 뒤 지운다
 
+const UNITS = ["개", "세트"];
 class Fail extends Error { constructor(status, message) { super(message); this.status = status; } }
 const fail = (status, message) => { throw new Fail(status, message); };
 
@@ -20,11 +21,15 @@ function text(v, label, max, required) {
 }
 function itemFields(b) {
   let price = b.price == null || b.price === "" ? null : b.price;
-  if (price !== null && !(Number.isInteger(price) && price > 0 && price <= 1e7)) fail(400, "가격은 만원 단위의 정수로 입력해 주세요.");
-  const rest = {part: b.part, price, memo: text(b.memo, "메모", 200), name: text(b.name, "아이템 이름", 40, b.part === OTHER), gender: ["m", "f"].includes(b.gender) ? b.gender : null};
-  if (b.part === OTHER) {                      // 옵션 없는 아이템: 이름이 꼭 있어야 하고, 수치 자리에 개수를 적는다
-    if (!(Number.isInteger(b.value) && b.value > 0 && b.value <= 99999)) fail(400, "개수는 1 ~ 99999 사이의 정수로 입력해 주세요.");
-    return {option: "", job: "", value: b.value, quality: -1, ...rest};
+  if (b.part === OTHER) {                      // 낱개 값은 만원보다 쌀 수 있어 1원(0.0001)까지 받는다
+    if (price !== null && !(typeof price === "number" && price >= 1e-4 && price <= 1e7)) fail(400, "가격은 0.0001 ~ 10000000(만원) 사이의 숫자로 입력해 주세요.");
+    if (price !== null) price = Math.round(price * 1e4) / 1e4;
+  } else if (price !== null && !(Number.isInteger(price) && price > 0 && price <= 1e7)) fail(400, "가격은 만원 단위의 정수로 입력해 주세요.");
+  const rest = {unit: null, part: b.part, price, memo: text(b.memo, "메모", 200), name: text(b.name, "아이템 이름", 40, b.part === OTHER), gender: ["m", "f"].includes(b.gender) ? b.gender : null};
+  if (b.part === OTHER) {                      // 옵션 없는 아이템: 이름이 꼭 있어야 하고, 수치 자리에 수량을 적는다. 가격은 단위(개, 세트) 하나의 값
+    if (!(Number.isInteger(b.value) && b.value > 0 && b.value <= 99999)) fail(400, "수량은 1 ~ 99999 사이의 정수로 입력해 주세요.");
+    if (b.unit != null && !UNITS.includes(b.unit)) fail(400, "판매 단위를 골라 주세요.");
+    return {option: "", job: "", value: b.value, quality: -1, ...rest, unit: b.unit || UNITS[0]};
   }
   const o = Object.hasOwn(OPTIONS, b.option) ? OPTIONS[b.option] : fail(400, "옵션을 골라 주세요.");
   if (!PARTS.includes(b.part)) fail(400, "부위를 골라 주세요.");
@@ -241,13 +246,13 @@ on("GET", "/items", async c => {
   const page = Math.min(Math.max(Math.floor(number("page") || 0), 0), 1000);
   // 세트는 조건에 맞는 아이템이 하나라도 있으면 한 칸으로 나온다. MAX 덕분에 나머지 칸은 품질이 가장 높은 아이템의 값이다
   const [rows, count] = await c.db.batch([
-    c.db.prepare(`SELECT MAX(i.quality), p.bundle, k.id AS set_id, k.name AS set_name, i.id, i.post_id AS post, i.option, i.value, i.price, i.memo, i.name, i.gender, i.part, i.has_image AS image, i.sold, i.created, p.nick, p.via,
+    c.db.prepare(`SELECT MAX(i.quality), p.bundle, k.id AS set_id, k.name AS set_name, i.id, i.post_id AS post, i.option, i.value, i.price, i.memo, i.name, i.gender, i.part, i.unit, i.has_image AS image, i.sold, i.created, p.nick, p.via,
       CASE WHEN p.phone_show = 1 AND i.sold = 0 THEN p.phone END AS phone,
       p.discord_id IS NOT NULL AS discord, t.tier, t.valid ${me ? ", p.discord_id IS ? AS own, CASE WHEN p.discord_id IS ? THEN CASE WHEN p.bundle = 1 THEN (SELECT COUNT(*) FROM items x JOIN requests r ON r.item_id = x.id WHERE x.post_id = p.id) ELSE (SELECT COUNT(*) FROM requests r WHERE r.item_id = i.id) END END AS requests" : ""}
       ${from} GROUP BY ${LOT} ORDER BY i.sold, ${SORTS[Object.hasOwn(SORTS, p.get("sort")) ? p.get("sort") : "new"]} LIMIT ${PAGE} OFFSET ${page * PAGE}`).bind(...(me ? [me.discord_id, me.discord_id] : []), ...args),
     c.db.prepare(`SELECT COUNT(DISTINCT ${LOT}) AS n ${from}`).bind(...args)]);
   const sets = rows.results.filter(r => r.bundle).map(r => r.post);
-  const parts = sets.length ? (await c.db.prepare(`SELECT i.post_id AS post, i.id, i.option, i.value, i.name, i.gender, i.part, i.has_image AS image, t.tier, t.valid
+  const parts = sets.length ? (await c.db.prepare(`SELECT i.post_id AS post, i.id, i.option, i.value, i.name, i.gender, i.part, i.unit, i.has_image AS image, t.tier, t.valid
     FROM items i LEFT JOIN tiers t ON t.option = i.option WHERE i.post_id IN (${sets.map(() => "?").join()}) ORDER BY i.rowid`).bind(...sets).all()).results.sort((a, b) => PARTS.indexOf(a.part) - PARTS.indexOf(b.part)) : [];      // 머리, 상의, 하의, 신발 순
   const items = rows.results.map(({bundle, set_id, set_name, "MAX(i.quality)": _, ...r}) => bundle ? {...r, set_id, set_name, set: parts.filter(x => x.post === r.post).map(({post, ...x}) => x)} : r);
   return {items, seller: seller === undefined ? undefined : seller && {nick: seller.nick}, total: count.results[0].n, more: (page + 1) * PAGE < count.results[0].n};
@@ -271,8 +276,8 @@ on("POST", "/posts", async c => {
   await c.db.batch([
     c.db.prepare("INSERT INTO posts (id, nick, discord_id, pw_salt, pw_hash, created, phone, phone_show, notify, via, seller, bundle, set_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .bind(id, nick, u ? u.discord_id : null, salt, hash, c.now, k.phone, k.phone_show, k.notify, k.via, code, bundle, kind && kind.id),
-    ...items.map(i => c.db.prepare("INSERT INTO items (id, post_id, option, job, value, quality, price, memo, name, gender, part, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(i.id, id, i.option, i.job, i.value, i.quality, i.price, i.memo, i.name, i.gender, i.part, c.now))]);
+    ...items.map(i => c.db.prepare("INSERT INTO items (id, post_id, option, job, value, quality, price, memo, name, gender, part, unit, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(i.id, id, i.option, i.job, i.value, i.quality, i.price, i.memo, i.name, i.gender, i.part, i.unit, c.now))]);
   return {post: id, items: items.map(i => i.id), manage: u ? null : await manageToken(c, id)};
 });
 // 연동하지 않은 판매자: 닉네임과 비밀번호로 내 판매자 링크 찾기
@@ -317,16 +322,16 @@ on("PATCH", "/items/:id", async (c, {id}) => {
   const all = await together(c, old), edits = old.bundle ? (Array.isArray(b.items) ? b.items : []) : [{...b, id}];
   const kind = old.bundle ? await kindOf(c, b.set_id === undefined ? old.set_id : b.set_id) : null;
   const next = all.map(o => {
-    const {option, value, price, memo, name, gender, part} = o, e = edits.find(x => x && x.id === o.id);
+    const {option, value, price, memo, name, gender, part, unit} = o, e = edits.find(x => x && x.id === o.id);
     const shared = old.bundle ? {price: b.price === undefined ? price : b.price, memo: b.memo === undefined ? memo : b.memo} : {};
-    return {id: o.id, ...itemFields({option, value, price, memo, name, gender, part, ...e, ...shared})};
+    return {id: o.id, ...itemFields({option, value, price, memo, name, gender, part, unit, ...e, ...shared})};
   });
   const sold = b.sold == null ? old.sold : +!!b.sold;
   // 오래된 판매완료 글을 다시 팔면 그때부터 2주를 센다 (바로 지워지지 않게)
   const created = old.sold && !sold && old.created < c.now - KEEP_ITEMS ? c.now : old.created;
-  await c.db.batch([...(old.bundle ? [c.db.prepare("UPDATE posts SET set_id = ? WHERE id = ?").bind(kind && kind.id, old.post_id)] : []), ...next.map(f => c.db.prepare("UPDATE items SET option = ?, job = ?, value = ?, quality = ?, price = ?, memo = ?, name = ?, gender = ?, part = ?, sold = ?, created = ? WHERE id = ?")
-    .bind(f.option, f.job, f.value, f.quality, f.price, f.memo, f.name, f.gender, f.part, sold, created, f.id))]);
-  const out = ({id, option, value, name, gender, part}) => ({id, option, value, name, gender, part}), {price, memo} = next[0];
+  await c.db.batch([...(old.bundle ? [c.db.prepare("UPDATE posts SET set_id = ? WHERE id = ?").bind(kind && kind.id, old.post_id)] : []), ...next.map(f => c.db.prepare("UPDATE items SET option = ?, job = ?, value = ?, quality = ?, price = ?, memo = ?, name = ?, gender = ?, part = ?, unit = ?, sold = ?, created = ? WHERE id = ?")
+    .bind(f.option, f.job, f.value, f.quality, f.price, f.memo, f.name, f.gender, f.part, f.unit, sold, created, f.id))]);
+  const out = ({id, option, value, name, gender, part, unit}) => ({id, option, value, name, gender, part, unit}), {price, memo} = next[0];
   return old.bundle ? {price, memo, sold, set_id: kind && kind.id, set_name: kind && kind.name, set: next.map(out)} : {...out(next[0]), price, memo, sold};
 });
 on("DELETE", "/items/:id", async (c, {id}) => {
