@@ -36,7 +36,7 @@ const NAMES = [...new Set(RAW.map(r => r[0]))].flatMap(j => [...RAW.filter(r => 
 
 /* ───────── 부위와 도구 ───────── */
 // 위 표의 최대치는 옷 기준이다. 도구의 공식 최대치는 아래 TOOL_ODDS 에 있지만, 표에 없는 도구가 나올 수도 있어 판매글 수치는 100%까지 받는다.
-const CLOTHES = ["머리", "상의", "하의", "신발"], TOOLS = ["곡괭이", "삽", "낚시대", "도끼"], PARTS = [...CLOTHES, ...TOOLS];
+const CLOTHES = ["머리", "상의", "하의", "신발"], TOOLS = ["곡괭이", "삽", "낚시대", "도끼"], OTHER = "기타", PARTS = [...CLOTHES, ...TOOLS, OTHER];      // 기타: 옵션 없는 아이템 (거래 게시판에서만 씀)
 const isTool = part => TOOLS.includes(part), maxOf = (name, part) => isTool(part) || OPTIONS[name].tool ? 100 : OPTIONS[name].hi;
 const PART_WORDS = [["머리", /모자|뿔|비니|헬멧|머리띠|가발|베레|캡(?![가-힣])|햇(?![가-힣])|두건/g], ["신발", /부츠|슈즈|스니커즈|신발|운동화|런닝화|워커|구두|샌들|슬리퍼|로퍼|힐(?![가-힣])/g],
   ["하의", /하의|바지|슬림핏|팬츠|청바지|치마|스커트|레깅스|반바지|진(?![가-힣])/g], ["상의", /상의|셔츠|후드|코트|자켓|재킷|점퍼|패딩|니트|스웨터|조끼|가디건|블라우스|드레스|원피스|맨투맨|티(?![가-힣])/g],
@@ -200,4 +200,4 @@ function compareEl(records) {
   const key = mk("p", "cmp-key"), k1 = mk("span"), k2 = mk("span"); k1.append(mk("i", "off"), "공식 확률"); k2.append(mk("i", "rec"), "직접 뽑은 기록"); key.append(k1, k2);
   const wrap = mk("div"); wrap.append(box, key); return wrap;
 }
-if (typeof module !== "undefined") module.exports = {RAW, OPTIONS, NAMES, PARTS, isTool, maxOf, unitOf, quality};      // 거래 게시판 서버(worker)가 같은 표를 씀
+if (typeof module !== "undefined") module.exports = {RAW, OPTIONS, NAMES, PARTS, OTHER, isTool, maxOf, unitOf, quality};      // 거래 게시판 서버(worker)가 같은 표를 씀

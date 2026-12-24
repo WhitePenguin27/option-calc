@@ -151,6 +151,20 @@ try {
   await call("DELETE", "/items/" + vp.j.items[0], null, seller);
   await call("PUT", `/items/${s2}/image`, png, seller);
   ok("세트 삭제는 통째로, 캡처와 요청도 함께", (await call("DELETE", "/items/" + s1, null, seller)).s === 200 && (await sets({sold: 1})).total === 0 && (await call("GET", `/items/${s2}/image`)).s === 404 && (await call("GET", `/items/${s3}/requests`, null, seller)).s === 404);
+  // 기타: 옵션 없는 아이템
+  noRates();
+  const misc = {part: "기타", name: "연성석", value: 50, price: 30}, mp = await call("POST", "/posts", {nick: "잡화", items: [misc, {part: "기타", name: "빈 병", value: 1}]}, seller), mi = mp.j.items?.[0];
+  const mv = await seen(mi), dmText = async () => JSON.stringify((await fetch(D + "/dms").then(r => r.json())).dms.at(-1));
+  ok("옵션 없는 기타 아이템 등록", mp.s === 200 && mv.option === "" && mv.value === 50 && mv.name === "연성석" && mv.part === "기타");
+  ok("기타는 이름과 1 이상 정수 개수가 필요", (await Promise.all([{name: " "}, {value: 0}, {value: 1.5}, {value: undefined}, {value: 1e6}].map(x => call("POST", "/posts", {nick: "x", password: "1234", items: [{...misc, ...x}]})))).every(r => r.s === 400));
+  ok("기타로 거르기와 이름 검색, 품질 검색에서는 빠짐", await find({part: "기타"}) === 2 && await find({q: "연성석"}) === 1 && await find({part: "기타", minq: 0}) === 0);
+  ok("티어 리스트의 판매 수에는 안 들어감", !("" in (await call("GET", "/tiers")).j.selling));
+  ok("기타 수정, 옵션 아이템으로 바꾸고 되돌리기", (await call("PATCH", "/items/" + mi, {value: 40}, seller)).j.value === 40 && (await call("PATCH", "/items/" + mi, {option: "시공 시간 감소", value: 4, part: "하의"}, seller)).j.option === "시공 시간 감소" && (await call("PATCH", "/items/" + mi, misc, seller)).j.option === "");
+  ok("기타 구매 요청 DM", (await call("POST", `/items/${mi}/requests`, buy)).j.sent === true && /구매 요청이 왔습니다: 연성석 50개/.test(await dmText()));
+  const mix = await call("POST", "/posts", {nick: "잡화", bundle: true, price: 10, items: [misc, item]}, seller), ms = (await call("GET", "/items?id=" + mix.j.items[0])).j.items[0].set;
+  ok("옵션 아이템과 섞어 세트로 판매, 기타는 맨 뒤", mix.s === 200 && ms.map(x => x.part).join() === "하의,기타" && (await call("POST", `/items/${mix.j.items[0]}/requests`, buy)).j.sent === true && /기타: 연성석 50개/.test(await dmText()));
+  for (const x of [...mp.j.items, mix.j.items[0]]) await call("DELETE", "/items/" + x, null, seller);
+  noRates();
   // 티어
   const t = {option: "시공 시간 감소", tier: "S", valid: 1, comment: "좋음"};
   ok("관리자 아니면 티어 수정 거절", (await call("PUT", "/tiers", t)).s === 403 && (await call("PUT", "/tiers", t, seller)).s === 403);

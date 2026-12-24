@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/latin-700.css">
 <script src="theme.js?v=cdc083d3"></script>
-<link rel="stylesheet" href="style.css?v=b170687a">
+<link rel="stylesheet" href="style.css?v=be94f50f">
 </head>
 <body>
 <aside class="promo" aria-label="홍보">
@@ -27,12 +27,12 @@
     <a class="tab" href="simulation.html">시뮬레이션</a>
     <a class="tab" href="tiers.html">티어 리스트</a>
   </div>
-  <a class="tab long" href="trade.html" aria-current="page">거래 게시판 <small>옵션 옷 사고팔기</small></a>
+  <a class="tab long" href="trade.html" aria-current="page">거래 게시판 <small>옵션 옷, 기타 아이템 사고팔기</small></a>
 </nav>
 <main class="wrap wide">
   <header class="page-head with-act">
     <div><h1>거래 게시판</h1>
-    <p>옵션 옷을 찾아 구매를 요청하거나, 캡처를 올려 판매글을 등록하세요.</p></div>
+    <p>아이템을 찾아 구매를 요청하거나, 캡처를 올려 판매글을 등록하세요. 옵션 없는 기타 아이템도 팔 수 있습니다.</p></div>
     <div class="write-act"><button class="btn primary" id="write" type="button">판매글 올리기</button><button class="btn" id="writeSet" type="button">세트로 판매하기</button></div>
   </header>
   <div class="link-bar seller-bar" id="sellerBar" hidden></div>
@@ -66,7 +66,7 @@
   <footer class="foot">비공식 팬 게시판입니다. 거래는 게임 안에서 직접 하며, 이 사이트는 거래 결과를 보증하지 않습니다. <span id="adminLink"></span></footer>
 </main>
 
-<script src="options.js?v=350fda7e"></script>
+<script src="options.js?v=24eaf348"></script>
 <script src="recognize.js?v=5e60f08b"></script>
 <script src="autocapture.js?v=ab9c1025"></script>
 <script src="api.js?v=3d7fefa5"></script>
@@ -79,7 +79,12 @@
   // 세트는 it.set 에 구성 아이템이 들어 있고, 가격과 메모, 판매완료는 세트 전체의 것이다
   const partsOf = set => PARTS.filter(p => set.some(i => i.part === p)).join(", ");
   const setTitle = it => `${it.set_name ? it.set_name + " " : ""}세트 ${it.set.length}개`;
-  const labelOf = it => it.set ? `${setTitle(it)} (${partsOf(it.set)})` : `${it.option} ${signed(it.option, it.value)}${unitOf(it.option)}`;
+  // 기타 = 옵션 없는 아이템. 이름으로 부르고 value 는 개수다
+  const isOther = i => i.part === OTHER, known = i => isOther(i) || !!OPTIONS[i.option], countText = i => i.value > 1 ? num(i.value) + "개" : "";
+  const labelOf = it => !it.set && isOther(it) ? [it.name, countText(it)].filter(Boolean).join(" ") : it.set ? `${setTitle(it)} (${partsOf(it.set)})` : `${it.option} ${signed(it.option, it.value)}${unitOf(it.option)}`;
+  // 빠진 칸이 있으면 그 안내. 없으면 빈 글자
+  const lack = d => { if (!isOther(d) && !d.option) return "옵션을 골라 주세요."; if (!d.part) return "부위를 골라 주세요."; if (isOther(d)) return !(d.name || "").trim() ? "아이템 이름을 입력해 주세요." : d.value == null ? "개수를 입력해 주세요." : "";
+    return OPTIONS[d.option].tool && !isTool(d.part) ? `${d.option}은(는) 도구에만 붙는 옵션입니다. 부위를 도구로 골라 주세요.` : d.value == null ? "수치를 입력해 주세요." : ""; };
   let kinds = [];                                      // 세트 종류 [{id, name}]. 관리자가 편집한다
   let me = null, conf = {}, page = 0, seq = 0, single = new URLSearchParams(location.search).get("item"), seller = new URLSearchParams(location.search).get("seller");
   // 비밀번호를 맞힌 글의 관리 표 (이 탭을 닫으면 사라짐)
@@ -114,8 +119,8 @@
   function shareText(items, code) {
     const link = new URL("trade.html?seller=" + code, location.href).href, phone = (items.find(i => i.phone) || {}).phone;
     const head = [link, "", `**${items[0].nick} 판매 목록** (${items.length}개)`], tail = phone ? ["", `인게임 전화 ${phone}`] : [];
-    const order = i => NAMES.indexOf(i.option), sorted = items.filter(i => !i.set).sort((a, b) => order(a) - order(b) || Math.abs(b.value) - Math.abs(a.value));      // 옵션 표 순서라 같은 직업, 같은 옵션끼리 모인다
-    const one = i => `[${[OPTIONS[i.option].job, i.part, G[i.gender]].filter(Boolean).join(", ")}] ${labelOf(i)}`;
+    const order = i => isOther(i) ? NAMES.length : NAMES.indexOf(i.option), sorted = items.filter(i => !i.set).sort((a, b) => order(a) - order(b) || Math.abs(b.value) - Math.abs(a.value));      // 옵션 표 순서라 같은 직업, 같은 옵션끼리 모인다
+    const one = i => `[${[!isOther(i) && OPTIONS[i.option].job, i.part, G[i.gender]].filter(Boolean).join(", ")}] ${labelOf(i)}`;
     const lines = [...items.filter(i => i.set).map(i => [`* **${setTitle(i)}, 한 번에 판매** / ${priceText(i.price)}`, ...i.set.map(x => `  * ${one(x)}`)].join("\n")),
       ...sorted.map(i => `* ${one(i)} / ${priceText(i.price)}`)];
     let n = lines.length; const make = () => [...head, ...lines.slice(0, n), ...(n < lines.length ? [`* 외 ${lines.length - n}개는 위 링크에서 볼 수 있습니다.`] : []), ...tail].join("\n");
@@ -132,7 +137,7 @@
   const NOTHING = "판매 중인 내 판매글이 없습니다. 판매글을 올린 뒤 복사해 주세요.";
   async function onSale(q) {
     const items = [];
-    for (let p = 0; p < 30; p++) { const r = await api("GET", `/items?${q}&page=${p}`); items.push(...r.items.filter(i => !i.sold && OPTIONS[i.option])); if (!r.more || r.items.some(i => i.sold)) break; }
+    for (let p = 0; p < 30; p++) { const r = await api("GET", `/items?${q}&page=${p}`); items.push(...r.items.filter(i => !i.sold && known(i))); if (!r.more || r.items.some(i => i.sold)) break; }
     return items;
   }
   function openDialog(title, ...els) {
@@ -244,7 +249,7 @@
     id.appendChild(field("닉네임", nick));
     if (!me) { pw = input({type: "password", maxLength: 64, autocomplete: "new-password"}); id.appendChild(field("비밀번호 (수정, 삭제, 내 판매글 복사에 필요)", pw)); }
     const foot = mk("div", "compose-foot"); foot.append(id, send); contact = contactForm(lastContact(), !!me);
-    box.append(drop, file, capture, btn("text", "캡처 없이 직접 입력", () => { drafts.push({option: null, value: null, price: null, name: "", part: null, gender: null, memo: ""}); showDrafts(); }), wayBox, draftBox, contact, foot, composeNote);
+    box.append(drop, file, capture, btn("text", "캡처 없이 직접 입력", () => { drafts.push({option: null, value: null, price: null, name: "", part: null, gender: null, memo: ""}); showDrafts(); }), btn("text", "옵션 없는 기타 아이템 추가", () => { if (drafts.length >= 20) return; drafts.push({option: null, value: 1, price: null, name: "", part: OTHER, gender: null, memo: ""}); showDrafts(); const n = draftBox.lastChild.querySelector("input[data-name]"); if (n) n.focus(); }), wayBox, draftBox, contact, foot, composeNote);
     showDrafts();
   }
   function wholeForm(d, picked) {                      // 세트 전체의 종류, 가격, 메모
@@ -253,18 +258,22 @@
     const k = select([["", "세트 없음"], ...kinds.map(s => [s.id, s.name])], d.set_id || ""); k.addEventListener("change", () => { d.set_id = +k.value || null; if (picked) picked(); });
     g.append(field("세트 종류 (직접 고를 수 있습니다)", k, "w2"), field("세트 전체 가격 (만원)", p, "w2"), field("세트 메모", m, "w4")); return g;
   }
-  function itemForm(d, inSet) {                      // 등록과 수정이 함께 쓰는 입력 칸. 값은 d 에 바로 담긴다.
-    const g = mk("div", "item-form"), set = (k, el, f) => { el.addEventListener("input", () => { d[k] = f(el.value); }); return el; };
+  function itemForm(d, inSet, swapped) {             // 등록과 수정이 함께 쓰는 입력 칸. 값은 d 에 바로 담긴다. swapped: 부위가 기타로, 또는 기타에서 바뀜
+    const g = mk("div", "item-form"), other = isOther(d), set = (k, el, f) => { el.addEventListener("input", () => { d[k] = f(el.value); }); return el; };
     const n = v => v.trim() === "" || isNaN(+v) ? null : +v;
     const range = () => d.option && OPTIONS[d.option] && !OPTIONS[d.option].tool && (!isTool(d.part) || specOf(d.option, d.part)) ? `수치 (${OPTIONS[d.option].lo} ~ ${specOf(d.option, d.part).hi}%)` : `수치 (${unitOf(d.option)})`;
-    const val = field(range(), set("value", input({type: "number", step: "0.1", inputMode: "decimal", value: d.value == null ? "" : num(Math.abs(d.value))}), n));
+    const val = other ? field("개수", set("value", input({type: "number", min: "1", step: "1", inputMode: "numeric", value: d.value ?? ""}), n)) : field(range(), set("value", input({type: "number", step: "0.1", inputMode: "decimal", value: d.value == null ? "" : num(Math.abs(d.value))}), n));
     const opt = set("option", optionSelect(d.option, "옵션을 골라 주세요"), v => v || null); const part = set("part", select([["", "골라 주세요"], ...PARTS.map(p => [p, p])], d.part || ""), v => v || null);
-    [opt, part].forEach(e => e.addEventListener("input", () => { val.firstChild.textContent = range(); }));
-    g.append(field("옵션", opt, "w2"), field("부위", part), val);
-    if (!inSet) g.append(field("가격 (만원)", set("price", input({type: "number", min: "1", step: "1", inputMode: "numeric", placeholder: "비우면 협의", value: d.price ?? ""}), n)));
-    g.append(
-      field("아이템 이름", set("name", input({maxLength: 40, value: d.name}), v => v), "w2"),
-      field("성별", set("gender", select([["", "모름"], ["m", "남"], ["f", "여"]], d.gender || ""), v => v || null)));
+    const name = field(other ? "아이템 이름 (꼭 적어 주세요)" : "아이템 이름", set("name", input({maxLength: 40, value: d.name}), v => v), "w2"); name.lastChild.dataset.name = "";
+    [opt, part].forEach(e => e.addEventListener("input", () => {
+      if (isOther(d) !== other) {                    // 기타는 옵션과 수치 대신 개수를 적으므로 칸을 새로 그린다
+        Object.assign(d, {option: null, value: other ? null : 1}); if (swapped) return swapped(); const f = itemForm(d, inSet); g.replaceWith(f); f.querySelector("[data-part]").focus();
+      } else if (!other) val.firstChild.textContent = range(); }));
+    part.dataset.part = "";
+    if (other) g.append(name, field("부위", part), val); else g.append(field("옵션", opt, "w2"), field("부위", part), val);
+    if (!inSet) g.append(field(other ? "전체 가격 (만원)" : "가격 (만원)", set("price", input({type: "number", min: "1", step: "1", inputMode: "numeric", placeholder: "비우면 협의", value: d.price ?? ""}), n)));
+    if (!other) g.append(name);
+    g.append(field(other ? "성별 (옷일 때만)" : "성별", set("gender", select([["", other ? "없음" : "모름"], ["m", "남"], ["f", "여"]], d.gender || ""), v => v || null)));
     if (!inSet) g.append(field("메모", set("memo", input({maxLength: 200, value: d.memo}), v => v), "w4"));
     return g;
   }
@@ -290,12 +299,22 @@
       if (d.url) { const im = mk("img", "thumb"); im.src = d.url; im.alt = "올릴 캡처"; side.appendChild(im); }
       if (d.reading) { r.append(side, mk("p", "dim", "글자를 읽는 중입니다. 처음에는 인식 데이터를 내려받느라 조금 걸립니다.")); }
       else {
-        const b = mk("div"); if (d.miss || d.unsure) b.appendChild(mk("p", "warn-text", d.miss ? "캡처를 다 읽지 못했습니다. 빈칸을 직접 채워 주세요." : "수치를 확실히 읽지 못했습니다. 캡처와 같은지 확인해 주세요."));
-        b.append(itemForm(d, bundle), btn("text", "이 아이템 빼기", () => { drafts = drafts.filter(x => x !== d); showDrafts(); })); r.append(side, b);
+        const b = mk("div"); if (!isOther(d) && (d.miss || d.unsure)) b.appendChild(mk("p", "warn-text", d.miss ? "캡처를 다 읽지 못했습니다. 빈칸을 직접 채워 주세요. 옵션이 없는 아이템이면 부위를 기타로 바꿔 주세요." : "수치를 확실히 읽지 못했습니다. 캡처와 같은지 확인해 주세요."));
+        if (isOther(d)) side.append(photoPick(d));
+        b.append(itemForm(d, bundle, () => { showDrafts(); draftBox.children[drafts.indexOf(d)].querySelector("[data-part]").focus(); }), btn("text", "이 아이템 빼기", () => { drafts = drafts.filter(x => x !== d); showDrafts(); })); r.append(side, b);
       }
       draftBox.appendChild(r);
     });
     send.textContent = bundle && drafts.length > 1 ? `${drafts.length}개를 세트로 등록` : drafts.length > 1 ? `판매글 ${drafts.length}개 등록` : "판매글 등록"; send.disabled = !drafts.length || drafts.some(d => d.reading);
+  }
+  // 기타 아이템의 사진. 글자는 읽지 않고, 화면 전체 캡처면 아이템 창만 잘라 본다
+  function photoPick(d) {
+    const file = input({type: "file", accept: "image/*", hidden: true}), box = mk("div");
+    file.addEventListener("change", async () => {
+      try { const img = await loadImage(file.files[0]); d.blob = await shrink(cropItem(img) || img); if (d.url) URL.revokeObjectURL(d.url); d.url = URL.createObjectURL(d.blob); composeNote.textContent = ""; showDrafts(); }
+      catch (e) { composeNote.className = "note err"; composeNote.textContent = "열 수 없는 이미지입니다. 다른 사진을 골라 주세요."; }
+    });
+    box.append(btn("slim", d.url ? "사진 바꾸기" : "사진 넣기 (선택)", () => file.click()), file); return box;
   }
   function shrink(img) {
     const k = Math.min(1, 480 / img.width, 640 / img.height), c = mk("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
@@ -311,7 +330,7 @@
     imgs.slice(0, room).forEach(f => {
       const d = {option: null, value: null, price: null, name: "", part: null, gender: null, memo: "", reading: true}; drafts.push(d);
       reading = reading.then(async () => {
-        try { const img = cropItem(await loadImage(f)); if (!img) { drafts = drafts.filter(x => x !== d); composeNote.className = "note err"; composeNote.textContent = NO_WINDOW; return showDrafts(); } d.blob = await shrink(img); d.url = URL.createObjectURL(d.blob); showDrafts(); Object.assign(d, await readCapture(img)); }
+        try { const img = cropItem(await loadImage(f)); if (!img) { drafts = drafts.filter(x => x !== d); composeNote.className = "note err"; composeNote.textContent = NO_WINDOW + " 옵션 없는 아이템은 \"옵션 없는 기타 아이템 추가\"를 눌러 넣을 수 있습니다."; return showDrafts(); } d.blob = await shrink(img); d.url = URL.createObjectURL(d.blob); showDrafts(); Object.assign(d, await readCapture(img)); }
         catch (e) { if (!d.blob) { drafts = drafts.filter(x => x !== d); composeNote.className = "note err"; composeNote.textContent = "열 수 없는 이미지가 있어 뺐습니다."; } }
         d.reading = false; d.miss = !d.option || d.value == null; showDrafts();
       });
@@ -319,7 +338,7 @@
     showDrafts();
   }
   async function submit() {
-    drafts.forEach((d, i) => { const at = drafts.length > 1 ? `${i + 1}번째 아이템: ` : ""; if (!d.option) throw new Error(at + "옵션을 골라 주세요."); if (!d.part) throw new Error(at + "부위를 골라 주세요."); if (OPTIONS[d.option].tool && !isTool(d.part)) throw new Error(at + `${d.option}은(는) 도구에만 붙는 옵션입니다. 부위를 도구로 골라 주세요.`); if (d.value == null) throw new Error(at + "수치를 입력해 주세요."); });
+    drafts.forEach((d, i) => { const at = drafts.length > 1 ? `${i + 1}번째 아이템: ` : ""; const l = lack(d); if (l) throw new Error(at + l); });
     if (bundle && drafts.length < 2) throw new Error("세트에는 아이템을 두 개 이상 넣어 주세요. 하나만 팔려면 따로따로 판매를 골라 주세요.");
     if (!nick.value.trim()) throw new Error("닉네임을 입력해 주세요.");
     if (!me && pw.value.length < 4) throw new Error("비밀번호를 4자 이상으로 정해 주세요.");
@@ -340,17 +359,19 @@
 
   /* ───────── 판매 목록 ───────── */
   const mine = it => !!it.own;
-  const zoneOf = it => isTool(it.part) ? "tool" : isHigh(it.option, it.value) ? "hi" : "lo", FOLD = 4;
+  const zoneOf = it => isTool(it.part) || isOther(it) ? "tool" : isHigh(it.option, it.value) ? "hi" : "lo", FOLD = 4;
+  // 옵션 수치. 기타 아이템은 두 개 이상일 때만 개수를 보인다
+  const showValue = (x, val) => { if (!isOther(x)) val.append(mk("span", "vnum", signed(x.option, x.value)), mk("span", "unit", unitOf(x.option))); else if (x.value > 1) val.append(mk("span", "vnum", num(x.value)), mk("span", "unit", "개")); };
   function setBody(it, body) {                         // 세트 카드: 구성 아이템을 한 줄씩
     const head = mk("div", "tip-head"), ul = mk("ul", "set-list"), rest = it.set.length - FOLD;
     const h = mk("h3", "tip-name", setTitle(it)); h.append(mk("small", "", partsOf(it.set))); head.append(h, mk("span", "set-mark", "한 번에 판매"));
     it.set.forEach((x, i) => {
       const li = mk("li", "tip-zone " + zoneOf(x)), info = mk("div", "set-info"), name = mk("div", "set-name"), sub = mk("div", "set-sub"), val = mk("div", "val");
-      if (x.image) { const a = mk("a", "set-shot"), im = mk("img"); a.href = im.src = `${API}/items/${x.id}/image`; a.target = "_blank"; a.rel = "noopener"; im.alt = `${x.option} 캡처 크게 보기`; im.loading = "lazy"; a.append(im); li.append(a); } else li.append(mk("span", "set-shot"));
-      name.append(mk("span", "tag part", x.part), mk("strong", "", x.option)); if (TIERS.includes(x.tier)) name.append(tierMark(x.tier));
-      sub.append(mk("span", "", OPTIONS[x.option].job)); if (!isTool(x.part)) sub.append(mk("span", "", "품질 " + (quality(x.option, x.value) * 100).toFixed(1) + "%")); if (x.valid === 1) sub.append(mk("span", "valid yes", "유효옵"));
-      const cloth = [x.name, G[x.gender]].filter(Boolean).join(", "); if (cloth) sub.append(mk("span", "set-cloth", cloth));
-      val.append(mk("span", "vnum", signed(x.option, x.value)), mk("span", "unit", unitOf(x.option))); info.append(name, sub); li.append(info, val); li.hidden = i >= FOLD; ul.append(li);
+      if (x.image) { const a = mk("a", "set-shot"), im = mk("img"); a.href = im.src = `${API}/items/${x.id}/image`; a.target = "_blank"; a.rel = "noopener"; im.alt = `${labelOf(x)} 캡처 크게 보기`; im.loading = "lazy"; a.append(im); li.append(a); } else li.append(mk("span", "set-shot"));
+      name.append(mk("span", "tag part", x.part), mk("strong", "", isOther(x) ? x.name : x.option)); if (TIERS.includes(x.tier)) name.append(tierMark(x.tier));
+      sub.append(mk("span", "", isOther(x) ? "옵션 없음" : OPTIONS[x.option].job)); if (!isTool(x.part) && !isOther(x)) sub.append(mk("span", "", "품질 " + (quality(x.option, x.value) * 100).toFixed(1) + "%")); if (x.valid === 1) sub.append(mk("span", "valid yes", "유효옵"));
+      const cloth = [!isOther(x) && x.name, G[x.gender]].filter(Boolean).join(", "); if (cloth) sub.append(mk("span", "set-cloth", cloth));
+      showValue(x, val); info.append(name, sub); li.append(info, val); li.hidden = i >= FOLD; ul.append(li);
     });
     body.append(head, ul);
     if (rest > 0) { const b = btn("text set-more", `나머지 ${rest}개 보기`, () => { [...ul.children].forEach(l => l.hidden = false); b.remove(); }); body.append(b); }
@@ -358,13 +379,13 @@
   function lot(it) {
     const o = OPTIONS[it.option], el = mk("article", "tip lot " + (it.set ? "set" : zoneOf(it)) + (it.sold ? " sold" : "")), box = mk("div", "tip-in"), body = mk("div", "tip-body");
     if (it.set) setBody(it, body);
-    else if (it.image) { const a = mk("a"), im = mk("img", "thumb"); a.href = im.src = `${API}/items/${it.id}/image`; a.target = "_blank"; a.rel = "noopener"; im.alt = `${it.option} 캡처`; im.loading = "lazy"; a.className = "shot"; a.appendChild(im); box.appendChild(a); }
-    else box.appendChild(mk("div", "shot none", "캡처 없음"));
+    else if (it.image) { const a = mk("a"), im = mk("img", "thumb"); a.href = im.src = `${API}/items/${it.id}/image`; a.target = "_blank"; a.rel = "noopener"; im.alt = `${labelOf(it)} 캡처`; im.loading = "lazy"; a.className = "shot"; a.appendChild(im); box.appendChild(a); }
+    else box.appendChild(mk("div", "shot none", isOther(it) ? "사진 없음" : "캡처 없음"));
     const head = mk("div", "tip-head"), name = mk("h3", "tip-name"), val = mk("div", "val");
-    name.append(it.option); if (TIERS.includes(it.tier)) name.append(" ", tierMark(it.tier)); val.append(mk("span", "vnum", signed(it.option, it.value)), mk("span", "unit", unitOf(it.option))); head.append(name, val);
-    const q = mk("div", "lot-q"); if (isTool(it.part)) q.append(mk("span", "dim", o.tool ? "도구 전용 옵션" : specOf(it.option, it.part) ? `도구 (최대 ${specOf(it.option, it.part).hi}%)` : `도구 (옷은 최대 ${o.hi}%)`)); else q.append(gaugeEl(it.option, it.value, true), numUnit(mk("span"), "품질 " + (quality(it.option, it.value) * 100).toFixed(1) + "%"));
-    const cloth = [it.name, G[it.gender]].filter(Boolean).join(", "), meta = mk("div", "minor");
-    if (it.part) meta.append(mk("span", "tag part", it.part)); meta.append(mk("span", "tag", o.job)); if (it.valid === 1) meta.append(mk("span", "valid yes", "유효옵"));
+    name.append(isOther(it) ? it.name : it.option || ""); if (TIERS.includes(it.tier)) name.append(" ", tierMark(it.tier)); if (!it.set) showValue(it, val); head.append(name, val);
+    const q = mk("div", "lot-q"); if (it.set) ; else if (isOther(it)) q.append(mk("span", "dim", "옵션 없는 아이템")); else if (isTool(it.part)) q.append(mk("span", "dim", o.tool ? "도구 전용 옵션" : specOf(it.option, it.part) ? `도구 (최대 ${specOf(it.option, it.part).hi}%)` : `도구 (옷은 최대 ${o.hi}%)`)); else q.append(gaugeEl(it.option, it.value, true), numUnit(mk("span"), "품질 " + (quality(it.option, it.value) * 100).toFixed(1) + "%"));
+    const cloth = [!isOther(it) && it.name, G[it.gender]].filter(Boolean).join(", "), meta = mk("div", "minor");
+    if (it.part) meta.append(mk("span", "tag part", it.part)); if (o) meta.append(mk("span", "tag", o.job)); if (it.valid === 1) meta.append(mk("span", "valid yes", "유효옵"));
     if (cloth) { const c = mk("span", "cloth", cloth); c.title = cloth; meta.append(c); }
     const foot = mk("div", "lot-foot"), who = mk("div", "lot-who"), act = mk("div", "lot-act"), panel = mk("div", "panel"), dlg = mk("dialog", "lot-dlg"), title = mk("h3");
     who.append(mk("strong", "", it.nick), mk("span", "", ago(it.created)));
@@ -404,13 +425,13 @@
     }
     const d = {...it, set: it.set && it.set.map(x => ({...x}))}, note = mk("p", "note"), row = mk("div", "manage-act"), reqs = mk("div", "reqs"); note.setAttribute("role", "status");
     const act = fn => async function () { await run(this, note, async () => { try { await fn(); } catch (e) { if (e.status === 403 && owner && keys[it.post]) { setKey(it.post, null); managePanel(it, panel, el); throw new Error("관리 시간이 지났습니다. 비밀번호를 다시 입력해 주세요."); } throw e; } }); };
-    const patch = async (c, msg) => { const {set, ...r} = await api("PATCH", `/items/${it.id}`, c, keys[it.post]), merge = (x, y) => Object.assign(x, y, y.option && y.option !== x.option && {tier: null, valid: null});
+    const patch = async (c, msg) => { const {set, ...r} = await api("PATCH", `/items/${it.id}`, c, keys[it.post]), merge = (x, y) => Object.assign(x, y, y.option !== undefined && y.option !== x.option && {tier: null, valid: null});
       if (set) { Object.assign(it, r); it.set.forEach(x => merge(x, set.find(y => y.id === x.id) || {})); } else merge(it, r); const n = lot(it); el.replaceWith(n); say(msg); };
     const save = btn("", "수정 저장", act(() => {
-      if (d.set) { if (d.set.some(x => !x.option || !x.part || x.value == null)) throw new Error("모든 아이템의 옵션, 부위, 수치를 채워 주세요."); return patch({set_id: d.set_id || null, price: d.price, memo: d.memo, items: d.set.map(({id, option, value, name, part, gender}) => ({id, option, value, name, part, gender}))}, "세트를 수정했습니다."); }
-      if (!d.option) throw new Error("옵션을 골라 주세요."); return patch({option: d.option, value: d.value, price: d.price, name: d.name, part: d.part, gender: d.gender, memo: d.memo}, `수정했습니다: ${d.option}`); }));
+      if (d.set) { d.set.forEach((x, i) => { const l = lack(x); if (l) throw new Error(`${i + 1}번째 아이템: ${l}`); }); return patch({set_id: d.set_id || null, price: d.price, memo: d.memo, items: d.set.map(({id, option, value, name, part, gender}) => ({id, option, value, name, part, gender}))}, "세트를 수정했습니다."); }
+      const l = lack(d); if (l) throw new Error(l); return patch({option: d.option, value: d.value, price: d.price, name: d.name, part: d.part, gender: d.gender, memo: d.memo}, `수정했습니다: ${labelOf(d)}`); }));
     const sold = btn("", it.sold ? "다시 판매" : "판매완료로 바꾸기", act(() => patch({sold: !it.sold}, it.sold ? "다시 판매 중으로 바꿨습니다." : "판매완료로 바꿨습니다.")));
-    const del = btn("text", "삭제", function () { if (confirm(`${it.set ? labelOf(it) + " 전체를" : `"${it.option}" 판매글을`} 받은 구매 요청과 함께 지울까요? 되돌릴 수 없습니다.`)) act(async () => { await api("DELETE", `/items/${it.id}`, null, keys[it.post]); el.remove(); say("판매글을 지웠습니다."); }).call(this); });
+    const del = btn("text", "삭제", function () { if (confirm(`${it.set ? labelOf(it) + " 전체를" : `"${labelOf(it)}" 판매글을`} 받은 구매 요청과 함께 지울까요? 되돌릴 수 없습니다.`)) act(async () => { await api("DELETE", `/items/${it.id}`, null, keys[it.post]); el.remove(); say("판매글을 지웠습니다."); }).call(this); });
     row.append(save, sold, del);
     const cbox = mk("div"); if (owner) panel.append(mk("h4", "", "받은 구매 요청"), reqs);
     if (asAdmin) panel.append(mk("p", "dim", `${it.nick} 님이 올린 글을 관리자로 수정합니다.`));
@@ -429,7 +450,7 @@
 
   /* ───────── 검색 ───────── */
   [["", "전체"], ["세트", "세트"], ...PARTS.map(p => [p, p])].forEach(([v, t]) => {
-    const l = mk("label", isTool(v) ? "tool" : ""), r = input({type: "radio", name: "part", value: v, checked: !v, defaultChecked: !v}); r.className = "";
+    const l = mk("label", isTool(v) ? "tool" : v === OTHER ? "other" : ""), r = input({type: "radio", name: "part", value: v, checked: !v, defaultChecked: !v}); r.className = "";
     l.append(r, mk("span", "", t)); $("parts").appendChild(l); });
   JOBS.forEach(j => $("job").add(new Option(j, j))); TIERS.forEach(t => $("tier").add(new Option(t + "티어", t))); $("tier").add(new Option("확인불가", UNKNOWN));
   const query = () => { const q = new URLSearchParams(); if (single) q.set("id", single); else { if (seller) q.set("seller", seller); for (const [k, v] of new FormData(form)) if (String(v).trim()) q.set(k, String(v).trim()); if (!form.hidesold.checked) q.set("sold", "1"); } return q; };
@@ -441,7 +462,7 @@
     try {
       const r = await api("GET", "/items?" + q); if (my !== seq) return;
       if (!more) { $("lots").innerHTML = ""; sellerBar(r.seller); }
-      r.items.filter(i => OPTIONS[i.option]).forEach(i => $("lots").appendChild(lot(i)));
+      r.items.filter(known).forEach(i => $("lots").appendChild(lot(i)));
       $("count").textContent = r.total + "개"; $("more").hidden = !r.more;
       if (single) { const p = mk("p", "single", "공유받은 판매글만 보고 있습니다. "); p.appendChild(btn("text", "모든 판매글 확인하기", () => { single = null; load(); })); $("lots").prepend(p); }
       if (!r.total) { const e = mk("div", "empty"), any = [...q.keys()].some(k => !["page", "sort", "id", "seller", "sold"].includes(k));
